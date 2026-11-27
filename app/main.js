@@ -5,13 +5,15 @@
 // here, by delegation, so a button always does what it says.
 
 import { loadState, saveState, resetState } from "./storage.js";
-import { dashboardView, transactionsView, budgetView, flightView, gratitudeView, reportsView } from "./views.js";
+import { dashboardView, transactionsView, budgetView, billsView, flightView, gratitudeView, reportsView } from "./views.js";
 import { flightStats } from "./flight.js";
+import { money } from "./format.js";
 
 const ROUTES = {
   "": dashboardView,
   transactions: transactionsView,
   budget: budgetView,
+  bills: billsView,
   flight: flightView,
   gratitude: gratitudeView,
   reports: reportsView,
@@ -21,6 +23,7 @@ const NAV = [
   ["", "Dashboard"],
   ["transactions", "Transactions"],
   ["budget", "Budget"],
+  ["bills", "Bills"],
   ["flight", "Savings Flight ✈"],
   ["gratitude", "Gratitude"],
   ["reports", "Reports"],
@@ -99,6 +102,19 @@ document.addEventListener("submit", (e) => {
     saveState(state);
     render();
   }
+  if (form.id === "quick-form") {
+    const t = {
+      date: new Date().toISOString().slice(0, 10),
+      type: String(data.get("type")),
+      category: String(data.get("category")),
+      amount: Math.round(Number(data.get("amount")) * 100) / 100,
+      note: String(data.get("note")).trim(),
+    };
+    if (!t.note || !(t.amount > 0)) return;
+    addTransaction(t);
+    toast("Logged — every page updated.");
+    render();
+  }
   if (form.id === "flight-form") {
     const before = flightStats(state).pct;
     const amount = Math.round(Number(data.get("amount")) * 100) / 100;
@@ -157,6 +173,23 @@ document.addEventListener("click", (e) => {
       if (b) b.limit = value;
       saveState(state);
       toast(`${el.dataset.category} limit set to $${value}.`);
+      render();
+    }
+  }
+  if (action === "mark-paid") {
+    const b = state.bills.find((x) => x.id === el.dataset.id);
+    if (b && !b.paid) {
+      const today = new Date().toISOString().slice(0, 10);
+      b.paid = today;
+      addTransaction({
+        date: today,
+        type: "expense",
+        category: b.category,
+        amount: b.amount,
+        note: `Paid — ${b.name.toLowerCase()} bill`,
+      });
+      saveState(state);
+      toast(`Paid ${b.name} (${money(b.amount)}) — added to Transactions.`);
       render();
     }
   }

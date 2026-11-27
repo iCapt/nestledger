@@ -27,7 +27,7 @@ export function flightStats(state) {
 
 // Point on the route arc (a quadratic Bezier) at share t, plus its tangent angle.
 function arcPoint(t) {
-  const p0 = { x: 48, y: 148 }, c = { x: 300, y: 6 }, p1 = { x: 552, y: 148 };
+  const p0 = { x: 48, y: 158 }, c = { x: 300, y: 0 }, p1 = { x: 552, y: 158 };
   const u = 1 - t;
   const x = u * u * p0.x + 2 * u * t * c.x + t * t * p1.x;
   const y = u * u * p0.y + 2 * u * t * c.y + t * t * p1.y;
@@ -49,17 +49,17 @@ export function routeMap(pct, destShort) {
       <text x="${p.x.toFixed(0)}" y="${(p.y - 14).toFixed(0)}" text-anchor="middle">${m.name} ${m.pct}%</text>
     </g>`;
   }).join("");
-  return `<svg viewBox="0 0 600 190" class="route-map" role="img" aria-label="Flight route map, ${Math.round(pct)} percent flown">
+  return `<svg viewBox="0 0 600 200" class="route-map" role="img" aria-label="Flight route map, ${Math.round(pct)} percent flown">
     <g class="cloud c1"><ellipse cx="90" cy="42" rx="34" ry="12"/><ellipse cx="112" cy="34" rx="24" ry="10"/></g>
     <g class="cloud c2"><ellipse cx="300" cy="26" rx="30" ry="10"/><ellipse cx="320" cy="19" rx="20" ry="8"/></g>
     <g class="cloud c3"><ellipse cx="500" cy="52" rx="32" ry="11"/><ellipse cx="520" cy="44" rx="22" ry="9"/></g>
-    <path d="M 48 148 Q 300 6 552 148" class="route-arc"/>
-    <path d="M 48 148 Q 300 6 552 148" class="route-flown" pathLength="100" style="stroke-dasharray: ${(t * 100).toFixed(1)} 100"/>
+    <path d="M 48 158 Q 300 0 552 158" class="route-arc"/>
+    <path d="M 48 158 Q 300 0 552 158" class="route-flown" pathLength="100" style="stroke-dasharray: ${(t * 100).toFixed(1)} 100"/>
     ${flags}
     <g transform="translate(${plane.x.toFixed(0)} ${plane.y.toFixed(0)}) rotate(${plane.angle.toFixed(0)})">
       <text class="plane" x="0" y="7" text-anchor="middle">✈</text>
     </g>
-    <g class="endpoint"><circle cx="48" cy="148" r="9"/><text x="48" y="178" text-anchor="middle">Home</text></g>
-    <g class="endpoint"><circle cx="552" cy="148" r="9"/><text x="552" y="178" text-anchor="middle">${destShort}</text></g>
+    <g class="endpoint"><circle cx="48" cy="158" r="9"/><text x="48" y="188" text-anchor="middle">Home</text></g>
+    <g class="endpoint"><circle cx="552" cy="158" r="9"/><text x="552" y="188" text-anchor="middle">${destShort}</text></g>
   </svg>`;
 }

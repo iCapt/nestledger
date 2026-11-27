@@ -4,7 +4,7 @@
 // deposit, a joy, a destination) is saved in localStorage under one key, so the
 // site works fully offline and survives a reload. First visit seeds from data.js.
 
-import { TRANSACTIONS, BUDGETS, JOYS, FLIGHT } from "./data.js";
+import { TRANSACTIONS, BUDGETS, JOYS, FLIGHT, BILLS } from "./data.js";
 
 const KEY = "nestledger-v1";
 
@@ -12,6 +12,7 @@ function seed() {
   return {
     transactions: TRANSACTIONS.map((t) => ({ ...t })),
     budgets: BUDGETS.map((b) => ({ ...b })),
+    bills: BILLS.map((b) => ({ ...b })),
     joys: JOYS.map((j) => ({ ...j })),
     destination: FLIGHT.defaultDestination,
     flightPrior: FLIGHT.priorSaved,
@@ -27,6 +28,7 @@ export function loadState() {
     return {
       transactions: parsed.transactions,
       budgets: parsed.budgets,
+      bills: Array.isArray(parsed.bills) ? parsed.bills : BILLS.map((b) => ({ ...b })),
       joys: Array.isArray(parsed.joys) ? parsed.joys : JOYS.map((j) => ({ ...j })),
       destination: typeof parsed.destination === "string" ? parsed.destination : FLIGHT.defaultDestination,
       flightPrior: typeof parsed.flightPrior === "number" ? parsed.flightPrior : FLIGHT.priorSaved,

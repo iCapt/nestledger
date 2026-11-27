@@ -23,11 +23,32 @@ export const BUDGETS = [
   { category: "Savings",   limit: 600,  note: "Flight fund deposits" },
 ];
 
-// Past months, for the trend chart (totals of all spending, savings included).
+// Past months, for the trend chart (income and spending). November itself is
+// computed live from the ledger, so the trend always agrees with this month.
 export const PAST_MONTHS = [
-  { month: "Sep 2026", spent: 3180 },
-  { month: "Oct 2026", spent: 3405 },
+  { month: "Jun 2026", income: 4800, spent: 3120 },
+  { month: "Jul 2026", income: 4850, spent: 3265 },
+  { month: "Aug 2026", income: 4800, spent: 3090 },
+  { month: "Sep 2026", income: 4850, spent: 3180 },
+  { month: "Oct 2026", income: 4850, spent: 3405 },
 ];
+
+// The household's bills. The four already paid match transactions in the
+// ledger (same amounts, same dates); the two unpaid are still to come.
+// category is the ledger category a payment lands in when marked paid.
+export const BILLS = [
+  { id: "b01", name: "Rent",            amount: 1450.00, due: "2026-11-01", category: "Housing",   paid: "2026-11-01" },
+  { id: "b02", name: "Electric",        amount: 86.40,   due: "2026-11-05", category: "Utilities", paid: "2026-11-03" },
+  { id: "b03", name: "Internet",        amount: 59.00,   due: "2026-11-10", category: "Utilities", paid: "2026-11-09" },
+  { id: "b04", name: "Water",           amount: 42.30,   due: "2026-11-19", category: "Utilities", paid: "2026-11-17" },
+  { id: "b05", name: "Streaming",       amount: 15.99,   due: "2026-11-28", category: "Fun",       paid: null },
+  { id: "b06", name: "Home insurance",  amount: 95.00,   due: "2026-11-30", category: "Housing",   paid: null },
+];
+
+// The rainy-day pot: what the family had already set aside before November,
+// toward a $6,000 goal (about two months of essentials). Like the flight's
+// priorSaved, it is seed data — the ledger starts from it, it is not typed in.
+export const EMERGENCY_FUND = { target: 6000, saved: 1850 };
 
 // The Savings Flight: one shared pot, saved toward a real family trip.
 // priorSaved is what the family had already put aside before November.
