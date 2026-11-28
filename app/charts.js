@@ -1,68 +1,83 @@
-// charts.js — hand-drawn SVG charts. No library: a donut is an arc, a bar is a
-// rectangle, and both are built from the numbers the ledger already holds.
+// Hand-drawn SVG charts. No chart library, no network: the paths are built
+// from the ledger numbers in plain code.
 
-import { money, money0 } from "./format.js";
+import { money } from './ledger.js';
 
-// A donut of spending by category. slices: [{label, value, color}].
-// Returns an SVG string; the centre shows the total. compact=true shrinks the
-// centre text (whole dollars, short label) for a small donut on the dashboard.
-export function donut(slices, size = 220, compact = false) {
-  const total = slices.reduce((s, x) => s + x.value, 0) || 1;
-  const cx = size / 2, cy = size / 2, r = size / 2 - 14, inner = r - 30;
-  let angle = -Math.PI / 2;
-  let paths = "";
-  for (const s of slices) {
-    const frac = s.value / total;
-    const a0 = angle, a1 = angle + frac * Math.PI * 2;
-    angle = a1;
-    if (frac <= 0) continue;
-    const large = frac > 0.5 ? 1 : 0;
-    const x0 = cx + r * Math.cos(a0), y0 = cy + r * Math.sin(a0);
-    const x1 = cx + r * Math.cos(a1), y1 = cy + r * Math.sin(a1);
-    const xi1 = cx + inner * Math.cos(a1), yi1 = cy + inner * Math.sin(a1);
-    const xi0 = cx + inner * Math.cos(a0), yi0 = cy + inner * Math.sin(a0);
-    paths += `<path d="M ${x0.toFixed(1)} ${y0.toFixed(1)} A ${r} ${r} 0 ${large} 1 ${x1.toFixed(1)} ${y1.toFixed(1)} L ${xi1.toFixed(1)} ${yi1.toFixed(1)} A ${inner} ${inner} 0 ${large} 0 ${xi0.toFixed(1)} ${yi0.toFixed(1)} Z" fill="${s.color}"><title>${s.label}: ${money(s.value)}</title></path>`;
-  }
-  return `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" role="img" aria-label="Spending by category">
-    ${paths}
-    <text x="${cx}" y="${cy - 4}" text-anchor="middle" class="donut-total">${compact ? money0(total) : money(total)}</text>
-    <text x="${cx}" y="${cy + 18}" text-anchor="middle" class="donut-label">${compact ? "spent in Nov" : "spent in November"}</text>
-  </svg>`;
+const INK = '#22302a';
+const GREEN = '#2e7d4f';
+const AMBER = '#c47f2a';
+const TRACK = '#e7e0d2';
+const MUTED = '#6f6a5e';
+
+// Twelve-month bar chart: one bar per month for spending, with a short tick
+// marking income. Scales to the largest value in the set.
+export function bars12(months) {
+  const W = 720;
+  const H = 260;
+  const padL = 44;
+  const padB = 28;
+  const padT = 24;
+  const max = Math.max(...months.map((m) => Math.max(m.income, m.spent)), 1000);
+  const chartW = W - padL - 8;
+  const chartH = H - padT - padB;
+  const slot = chartW / months.length;
+  const barW = Math.min(34, slot * 0.55);
+  const y = (v) => padT + chartH - (v / max) * chartH;
+
+  const grid = [0.25, 0.5, 0.75, 1].map((f) => {
+    const gy = padT + chartH - f * chartH;
+    const val = Math.round(max * f);
+    return `<line x1="${padL}" y1="${gy}" x2="${W - 8}" y2="${gy}" stroke="${TRACK}" stroke-width="1"/><text x="${padL - 6}" y="${gy + 4}" text-anchor="end" font-size="11" fill="${MUTED}">$${val.toLocaleString('en-US')}</text>`;
+  }).join('');
+
+  const bars = months.map((m, i) => {
+    const x = padL + i * slot + (slot - barW) / 2;
+    const isCurrent = i === months.length - 1;
+    const color = isCurrent ? AMBER : GREEN;
+    const incomeY = y(m.income);
+    return `<rect x="${x.toFixed(1)}" y="${y(m.spent).toFixed(1)}" width="${barW}" height="${(chartH - (y(m.spent) - padT)).toFixed(1)}" rx="3" fill="${color}"/>` +
+      `<line x1="${(x - 3).toFixed(1)}" y1="${incomeY.toFixed(1)}" x2="${(x + barW + 3).toFixed(1)}" y2="${incomeY.toFixed(1)}" stroke="${INK}" stroke-width="2"/>` +
+      `<text x="${(x + barW / 2).toFixed(1)}" y="${(y(m.spent) - 5).toFixed(1)}" text-anchor="middle" font-size="10" fill="${INK}">$${m.spent.toLocaleString('en-US')}</text>` +
+      `<text x="${(x + barW / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="${MUTED}">${m.month}</text>`;
+  }).join('');
+
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Bar chart of monthly spending for twelve months, with an income tick on each bar" class="chart-svg">${grid}${bars}</svg>`;
 }
 
-// Vertical bars. bars: [{label, value}]. Returns an SVG string with value labels.
-export function bars(bars, width = 320, height = 180) {
-  const max = Math.max(...bars.map((b) => b.value), 1);
-  const pad = 34, bw = Math.min(64, (width - pad * 2) / bars.length - 14);
-  const gap = (width - pad * 2 - bw * bars.length) / Math.max(bars.length - 1, 1);
-  let out = "";
-  bars.forEach((b, i) => {
-    const h = Math.max(4, ((height - pad - 26) * b.value) / max);
-    const x = pad + i * (bw + gap);
-    const y = height - 26 - h;
-    out += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw}" height="${h.toFixed(1)}" rx="6" fill="#14524a"/>`;
-    out += `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" class="bar-value">${money(b.value)}</text>`;
-    out += `<text x="${(x + bw / 2).toFixed(1)}" y="${height - 8}" text-anchor="middle" class="bar-label">${b.label}</text>`;
-  });
-  return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="Monthly spending trend">${out}</svg>`;
-}
+// Flight path: a curved route from takeoff to landing, milestone dots along
+// it, and the plane sitting where the savings have reached.
+export function flightPath(saved, target, milestones) {
+  const W = 720;
+  const H = 170;
+  const p0 = { x: 30, y: 130 };
+  const p1 = { x: 360, y: 18 };
+  const p2 = { x: 690, y: 130 };
+  const point = (t) => {
+    const a = (1 - t) * (1 - t);
+    const b = 2 * (1 - t) * t;
+    const c = t * t;
+    return { x: a * p0.x + b * p1.x + c * p2.x, y: a * p0.y + b * p1.y + c * p2.y };
+  };
+  const progress = Math.max(0, Math.min(1, saved / target));
+  const plane = point(progress);
+  // A paper plane drawn from a path, not an emoji, so it renders the same
+  // in every browser and stays crisp at any size.
+  const planePath = 'M -11 5 L 13 -7 L 5 11 L 0 5 Z';
 
-// Grouped bars: income beside spending for each month.
-// months: [{label, income, spent}]. Returns an SVG string with value labels.
-export function groupedBars(months, width = 340, height = 180) {
-  const max = Math.max(...months.flatMap((m) => [m.income, m.spent]), 1);
-  const pad = 8, top = 22, bottom = 22;
-  const gw = (width - pad * 2) / months.length;
-  const bw = Math.min(20, (gw - 14) / 2);
-  let out = "";
-  months.forEach((m, i) => {
-    const gx = pad + i * gw + (gw - (bw * 2 + 6)) / 2;
-    const ih = Math.max(3, ((height - top - bottom) * m.income) / max);
-    const sh = Math.max(3, ((height - top - bottom) * m.spent) / max);
-    out += `<rect x="${gx.toFixed(1)}" y="${(height - bottom - ih).toFixed(1)}" width="${bw}" height="${ih.toFixed(1)}" rx="4" fill="#14524a"><title>${m.label} income ${money(m.income)}</title></rect>`;
-    out += `<rect x="${(gx + bw + 6).toFixed(1)}" y="${(height - bottom - sh).toFixed(1)}" width="${bw}" height="${sh.toFixed(1)}" rx="4" fill="#d96c3f"><title>${m.label} spent ${money(m.spent)}</title></rect>`;
-    out += `<text x="${(gx + bw + 3).toFixed(1)}" y="${(height - bottom - Math.max(ih, sh) - 5).toFixed(1)}" text-anchor="middle" class="bar-value">${money0(m.spent)}</text>`;
-    out += `<text x="${(gx + bw + 3).toFixed(1)}" y="${height - 6}" text-anchor="middle" class="bar-label">${m.label}</text>`;
-  });
-  return `<svg viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="Monthly income versus spending">${out}</svg>`;
+  const dots = milestones.map((m) => {
+    const t = m.at / target;
+    const pt = point(t);
+    const reached = saved >= m.at;
+    return `<g><circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="7" fill="${reached ? GREEN : '#fff'}" stroke="${reached ? GREEN : MUTED}" stroke-width="2"/>` +
+      `<text x="${pt.x.toFixed(1)}" y="${(pt.y + 26).toFixed(1)}" text-anchor="middle" font-size="11" fill="${reached ? INK : MUTED}">${m.name}</text>` +
+      `<text x="${pt.x.toFixed(1)}" y="${(pt.y + 40).toFixed(1)}" text-anchor="middle" font-size="10" fill="${MUTED}">${money(m.at)}</text></g>`;
+  }).join('');
+
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Flight path showing savings progress toward the Bali trip" class="chart-svg">` +
+    `<path d="M ${p0.x} ${p0.y} Q ${p1.x} ${p1.y} ${p2.x} ${p2.y}" fill="none" stroke="${TRACK}" stroke-width="3" stroke-dasharray="7 6"/>` +
+    `<path d="M ${p0.x} ${p0.y} Q ${p1.x} ${p1.y} ${plane.x.toFixed(1)} ${plane.y.toFixed(1)}" fill="none" stroke="${GREEN}" stroke-width="3"/>` +
+    `${dots}` +
+    `<g transform="translate(${plane.x.toFixed(1)},${plane.y.toFixed(1)}) rotate(12)"><path d="${planePath}" fill="${INK}"/></g>` +
+    `<text x="${plane.x.toFixed(1)}" y="${Math.max(14, plane.y - 20).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="700" fill="${INK}">${money(saved)} saved</text>` +
+    `</svg>`;
 }

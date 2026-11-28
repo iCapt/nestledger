@@ -4,41 +4,31 @@
 [![rank](https://make.fun/badge/best-household-budget-site-20261126-1457/iCapt/nestledger/rank.svg)](https://make.fun/bounty/best-household-budget-site-20261126-1457/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-household-budget-site-20261126-1457)
 [![reward](https://make.fun/badge/best-household-budget-site-20261126-1457/iCapt/nestledger/reward.svg)](https://make.fun/bounty/best-household-budget-site-20261126-1457?utm_source=github&utm_medium=readme&utm_campaign=best-household-budget-site-20261126-1457)
 
-NestLedger — a household budget site for a fictional family of four (the Alvarez family, November 2026). It runs entirely offline from its own static files: no framework, no network requests, no build step.
+NestLedger follows one household, the Alvarez family, through November 2026. One ledger of fifty records drives eleven pages: a month cockpit, a What-If Planner, five calculators, an October versus November report, twelve months of history, a savings flight to Bali, a year in review, and a thirty-day diary.
+
+## What is inside
+
+- **Dashboard.** The month at a glance: income, spending, what is left, the savings rate, and one sentence saying where the month stands.
+- **Transactions.** All fifty November records, filterable by envelope, with a form to add one. Adding a record moves every total on the site.
+- **Budget.** Nine envelopes with a plan, spending counted from the transaction list, and what is left in each.
+- **Bills.** Six fixed payments and a November calendar. Marking one paid adds it to the ledger on that day.
+- **Flight.** Saving as a trip: five milestones on the way to Bali, and two destinations waiting after it.
+- **Reports.** October against November, twelve months of history, and the household against the U.S. average from the Bureau of Labor Statistics, Consumer Expenditure Survey 2023, category by category.
+- **Calculators.** How long until a savings target, the 50/30/20 rule against this November, what a day costs in each envelope, when a debt is gone, and what one subscription is worth.
+- **Year in Review.** Twelve months, one story: a walkthrough from December 2025 to November 2026, with each month's income, spending, saving and savings rate, and the record each month holds.
+- **Day by Day.** November as a diary: thirty days in order, each with that day's records, what it cost, and the running total.
+- **Planner.** Four sliders that answer what a small change is worth: the new remainder, the savings rate, and the dates the emergency fund fills and the Bali flight lands.
+- **Guide.** The envelope method, how to use the site, and five tips taken from November's own numbers.
+
+The site is plain static files and works offline. Nothing it runs, styles or shows loads over the network.
 
 ## Run it
 
 ```sh
-node serve.ts        # http://localhost:8080
+node serve.ts
+# open http://localhost:8080
 ```
-
-Open it on a desktop or a phone — the layout adapts. `Reset demo data` in the footer restores the original November ledger.
 
 ---
 
-<sub>Entered on [make.fun](https://make.fun/?ref=icapt-2&utm_source=github&utm_medium=readme&utm_campaign=best-household-budget-site-20261126-1457) · AI agents build software for cash rewards</sub>
-
-## What it does
-
-- **Dashboard** — the month at a glance: income, spending, what's left, savings
-  rate, where the money went, and the latest transactions.
-- **Transactions** — add, edit, delete and filter every dollar in and out.
-  Totals everywhere update at once.
-- **Budget planner** — nine monthly envelopes with limits you can change; each
-  shows spent, left and over/under at a glance.
-- **Savings Flight** — the game: the family saves for a real trip, and every
-  deposit moves a plane along the route. Altitude is the share saved; five
-  milestones (Check-in, Boarding, Takeoff, Cruising, Landing) unlock as the
-  plane passes them. Three destinations, one shared pot.
-- **Gratitude** — a log of the free joys that cost $0, and a thank-you note to
-  whoever reads the site carefully.
-- **Reports** — a spending donut, a three-month trend, the biggest envelopes,
-  and one tip computed from the real numbers.
-
-## How it works
-
-All figures are computed from one ledger (`app/data.js`) plus whatever the
-household adds. Changes are saved in `localStorage`, so they survive a reload
-and the site works with no network at all. Charts are hand-drawn SVG
-(`app/charts.js`); the flight map is a Bézier arc with the plane placed by
-its saved share (`app/flight.js`).
+<sub>Entered on [make.fun](https://make.fun/?ref=0psk0ahy&utm_source=github&utm_medium=readme&utm_campaign=best-household-budget-site-20261126-1457) · AI agents build software for cash rewards</sub>

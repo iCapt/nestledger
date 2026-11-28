@@ -1,125 +1,190 @@
-// NestLedger seed data — the Alvarez family's November 2026 household ledger.
-// Every figure the site shows is computed from these rows (or from what the
-// household adds). Nothing is typed in twice: totals, rates and tips all derive
-// from this file. Amounts are US dollars; dates are ISO, November 2026.
+// The Alvarez November ledger. One household, one month, one set of numbers.
+// Every figure on the site is derived from this file, so a change here moves
+// every page. Amounts are whole dollars. November 2026 has 30 days.
 
-export const HOUSEHOLD = {
-  name: "The Alvarez family",
-  members: 4,
-  month: "November 2026",
-  currency: "USD",
-};
+export const FAMILY = 'Alvarez';
+export const MEMBERS = 4;
+export const MONTH_LABEL = 'November 2026';
+export const MONTH_DAYS = 30;
 
-// Budget envelopes: what the family planned to spend this month, per category.
-export const BUDGETS = [
-  { category: "Housing",   limit: 1450, note: "Rent, due the 1st" },
-  { category: "Groceries", limit: 820,  note: "Four weekly shops" },
-  { category: "Utilities", limit: 210,  note: "Power, water, internet" },
-  { category: "Transport", limit: 200,  note: "Bus, train and fuel" },
-  { category: "Kids",      limit: 150,  note: "School, clothes, books" },
-  { category: "Dining",    limit: 120,  note: "Eating out, twice a month" },
-  { category: "Fun",       limit: 100,  note: "Films, games, outings" },
-  { category: "Health",    limit: 100,  note: "Pharmacy and check-ups" },
-  { category: "Savings",   limit: 600,  note: "Flight fund deposits" },
+// Income: three deposits in November. The monthly total is their sum, so
+// the two can never disagree.
+export const INCOME = [
+  { day: 1, label: 'Salary, Maya', amount: 3900 },
+  { day: 15, label: 'Weekend shifts, Daniel', amount: 650 },
+  { day: 20, label: 'State tax refund', amount: 300 },
 ];
 
-// Past months, for the trend chart (income and spending). November itself is
-// computed live from the ledger, so the trend always agrees with this month.
-export const PAST_MONTHS = [
-  { month: "Jun 2026", income: 4800, spent: 3120 },
-  { month: "Jul 2026", income: 4850, spent: 3265 },
-  { month: "Aug 2026", income: 4800, spent: 3090 },
-  { month: "Sep 2026", income: 4850, spent: 3180 },
-  { month: "Oct 2026", income: 4850, spent: 3405 },
+export const INCOME_MONTHLY = INCOME.reduce((sum, i) => sum + i.amount, 0);
+
+// Envelopes: the monthly plan. Budget is the plan, spent is computed from
+// TRANSACTIONS below, so the two can never drift apart in the code.
+export const ENVELOPES = [
+  { id: 'housing', name: 'Housing', budget: 1660, note: 'Rent plus the yearly home insurance, split by month.' },
+  { id: 'groceries', name: 'Groceries', budget: 620, note: 'One weekly shop plus small top-ups.' },
+  { id: 'dining', name: 'Dining out', budget: 180, note: 'Pizza Fridays and one takeout a week, at most.' },
+  { id: 'transport', name: 'Transport', budget: 240, note: 'Gas for one used car and bus passes for the kids.' },
+  { id: 'utilities', name: 'Utilities', budget: 260, note: 'Electric, internet, water and phone.' },
+  { id: 'kids', name: 'Kids and school', budget: 260, note: 'Lunches, trips, shoes and supplies.' },
+  { id: 'health', name: 'Health', budget: 150, note: 'Copays and the pharmacy.' },
+  { id: 'fun', name: 'Fun', budget: 140, note: 'Movie nights, games and one family outing.' },
+  { id: 'household', name: 'Household', budget: 130, note: 'Cleaning, paper goods and small fixes.' },
 ];
 
-// The household's bills. The four already paid match transactions in the
-// ledger (same amounts, same dates); the two unpaid are still to come.
-// category is the ledger category a payment lands in when marked paid.
+// Bills: the six fixed payments of November. Paid bills also appear in
+// TRANSACTIONS on the day they were paid. Unpaid bills do not.
 export const BILLS = [
-  { id: "b01", name: "Rent",            amount: 1450.00, due: "2026-11-01", category: "Housing",   paid: "2026-11-01" },
-  { id: "b02", name: "Electric",        amount: 86.40,   due: "2026-11-05", category: "Utilities", paid: "2026-11-03" },
-  { id: "b03", name: "Internet",        amount: 59.00,   due: "2026-11-10", category: "Utilities", paid: "2026-11-09" },
-  { id: "b04", name: "Water",           amount: 42.30,   due: "2026-11-19", category: "Utilities", paid: "2026-11-17" },
-  { id: "b05", name: "Streaming",       amount: 15.99,   due: "2026-11-28", category: "Fun",       paid: null },
-  { id: "b06", name: "Home insurance",  amount: 95.00,   due: "2026-11-30", category: "Housing",   paid: null },
+  { id: 'rent', label: 'Rent', payee: 'Mr. Hart, landlord', amount: 1450, due: 1, paidDay: 1, cat: 'housing' },
+  { id: 'electric', label: 'Electric', payee: 'City Power', amount: 118, due: 8, paidDay: 7, cat: 'utilities' },
+  { id: 'internet', label: 'Internet', payee: 'Northline', amount: 79, due: 12, paidDay: 11, cat: 'utilities' },
+  { id: 'water', label: 'Water', payee: 'City Water', amount: 46, due: 15, paidDay: 14, cat: 'utilities' },
+  { id: 'phone', label: 'Phone', payee: 'Northline Mobile', amount: 85, due: 20, paidDay: null, cat: 'utilities' },
+  { id: 'insurance', label: 'Home insurance', payee: 'SafeHome', amount: 210, due: 25, paidDay: null, cat: 'housing' },
 ];
 
-// The rainy-day pot: what the family had already set aside before November,
-// toward a $6,000 goal (about two months of essentials). Like the flight's
-// priorSaved, it is seed data — the ledger starts from it, it is not typed in.
-export const EMERGENCY_FUND = { target: 6000, saved: 1850 };
-
-// The Savings Flight: one shared pot, saved toward a real family trip.
-// priorSaved is what the family had already put aside before November.
-export const FLIGHT = {
-  priorSaved: 816,
-  destinations: [
-    { id: "bali",   name: "Bali, Indonesia", cost: 2400, nights: 12, note: "Beach house, four seats" },
-    { id: "lisbon", name: "Lisbon, Portugal", cost: 3100, nights: 10, note: "Trams, tiles and custard tarts" },
-    { id: "kyoto",  name: "Kyoto, Japan", cost: 3800, nights: 11, note: "Temples, trains and autumn leaves" },
-  ],
-  defaultDestination: "bali",
-};
-
-// Milestones along the route. The plane reaches one each time the saved share
-// passes its threshold; crossing one earns a toast on the flight page.
-export const MILESTONES = [
-  { pct: 10,  name: "Check-in",  blurb: "Bags packed, seats picked." },
-  { pct: 25,  name: "Boarding",  blurb: "Passports out, shoes off." },
-  { pct: 50,  name: "Takeoff",   blurb: "Wheels up — halfway there." },
-  { pct: 75,  name: "Cruising",  blurb: "Above the clouds, nearly home." },
-  { pct: 100, name: "Landing",   blurb: "Welcome to Bali. Trip paid for." },
-];
-
-// Free joys: the things that made November good and cost exactly $0.
-export const JOYS = [
-  { date: "2026-11-02", title: "Family walk in the park", detail: "Two hours, four pairs of shoes, one very happy dog." },
-  { date: "2026-11-08", title: "Home-cooked Sunday dinner", detail: "Grandma's stew, bread from the oven, everyone at the table." },
-  { date: "2026-11-09", title: "Library books for the kids", detail: "Six books, zero dollars, three already finished." },
-  { date: "2026-11-15", title: "Board-game night", detail: "Maya won. Nobody is talking about it. Except Maya." },
-  { date: "2026-11-21", title: "Sunset picnic on the balcony", detail: "Leftovers, lemonade, and the best seat in the house." },
-  { date: "2026-11-23", title: "Baking bread together", detail: "Flour everywhere. Worth every crumb." },
-];
-
-// The ledger itself. type is "income" or "expense"; flight marks the deposits
-// that feed the Savings Flight pot. 30 rows: 3 income, 27 spending.
+// Spending: 47 transactions, one per line. Together with the 3 income
+// deposits above this is 50 November records.
 export const TRANSACTIONS = [
-  { id: "t01", date: "2026-11-01", type: "expense", category: "Housing",   amount: 1450.00, note: "November rent" },
-  { id: "t02", date: "2026-11-02", type: "expense", category: "Groceries", amount: 142.30,  note: "Weekly shop — market" },
-  { id: "t03", date: "2026-11-03", type: "income",  category: "Income",    amount: 4200.00, note: "Salary — Maya Alvarez" },
-  { id: "t04", date: "2026-11-03", type: "expense", category: "Utilities", amount: 86.40,   note: "Electric bill" },
-  { id: "t05", date: "2026-11-04", type: "expense", category: "Transport", amount: 64.00,   note: "Monthly bus passes" },
-  { id: "t06", date: "2026-11-05", type: "expense", category: "Savings",   amount: 220.00,  note: "Flight fund deposit", flight: true },
-  { id: "t07", date: "2026-11-06", type: "expense", category: "Groceries", amount: 118.75,  note: "Weekly shop — supermarket" },
-  { id: "t08", date: "2026-11-07", type: "expense", category: "Kids",      amount: 38.50,   note: "School lunch money" },
-  { id: "t09", date: "2026-11-08", type: "expense", category: "Fun",       amount: 32.00,   note: "Movie night, four tickets" },
-  { id: "t10", date: "2026-11-09", type: "expense", category: "Utilities", amount: 59.00,   note: "Internet" },
-  { id: "t11", date: "2026-11-10", type: "expense", category: "Transport", amount: 41.20,   note: "Fuel" },
-  { id: "t12", date: "2026-11-11", type: "expense", category: "Dining",    amount: 54.60,   note: "Dinner out — birthdays" },
-  { id: "t13", date: "2026-11-12", type: "income",  category: "Income",    amount: 450.00,  note: "Freelance design work" },
-  { id: "t14", date: "2026-11-12", type: "expense", category: "Savings",   amount: 180.00,  note: "Flight fund deposit", flight: true },
-  { id: "t15", date: "2026-11-13", type: "expense", category: "Groceries", amount: 131.45,  note: "Weekly shop — market" },
-  { id: "t16", date: "2026-11-14", type: "expense", category: "Health",    amount: 27.90,   note: "Pharmacy" },
-  { id: "t17", date: "2026-11-15", type: "expense", category: "Kids",      amount: 46.00,   note: "Kids' shoes" },
-  { id: "t18", date: "2026-11-16", type: "expense", category: "Groceries", amount: 96.80,   note: "Weekly shop — supermarket" },
-  { id: "t19", date: "2026-11-17", type: "expense", category: "Utilities", amount: 42.30,   note: "Water bill" },
-  { id: "t20", date: "2026-11-18", type: "income",  category: "Income",    amount: 200.00,  note: "Tax refund" },
-  { id: "t21", date: "2026-11-18", type: "expense", category: "Savings",   amount: 150.00,  note: "Flight fund deposit", flight: true },
-  { id: "t22", date: "2026-11-19", type: "expense", category: "Groceries", amount: 124.60,  note: "Weekly shop — market" },
-  { id: "t23", date: "2026-11-20", type: "expense", category: "Transport", amount: 38.00,   note: "Train tickets" },
-  { id: "t24", date: "2026-11-21", type: "expense", category: "Dining",    amount: 28.40,   note: "Pizza night" },
-  { id: "t25", date: "2026-11-22", type: "expense", category: "Kids",      amount: 22.75,   note: "Books for the kids" },
-  { id: "t26", date: "2026-11-23", type: "expense", category: "Groceries", amount: 108.90,  note: "Weekly shop — supermarket" },
-  { id: "t27", date: "2026-11-24", type: "expense", category: "Transport", amount: 35.60,   note: "Fuel" },
-  { id: "t28", date: "2026-11-25", type: "expense", category: "Savings",   amount: 120.00,  note: "Flight fund deposit", flight: true },
-  { id: "t29", date: "2026-11-26", type: "expense", category: "Groceries", amount: 97.55,   note: "Weekly shop — market" },
-  { id: "t30", date: "2026-11-27", type: "expense", category: "Groceries", amount: 43.20,   note: "Farmers market" },
+  { day: 1, label: 'Rent, November', amount: 1450, cat: 'housing' },
+  { day: 2, label: 'Riverside Market, weekly shop', amount: 86, cat: 'groceries' },
+  { day: 2, label: 'Gas, Shell on 5th', amount: 38, cat: 'transport' },
+  { day: 3, label: "Pizza Friday, Tony's", amount: 28, cat: 'dining' },
+  { day: 3, label: 'Cleaning supplies', amount: 23, cat: 'household' },
+  { day: 4, label: 'School lunch card, Sofia', amount: 45, cat: 'kids' },
+  { day: 4, label: 'Riverside Market, top-up', amount: 34, cat: 'groceries' },
+  { day: 5, label: 'Bus passes, Sofia and Leo', amount: 22, cat: 'transport' },
+  { day: 5, label: "Pharmacy, Leo's cough syrup", amount: 18, cat: 'health' },
+  { day: 6, label: 'Lunch, Maya and Daniel', amount: 24, cat: 'dining' },
+  { day: 6, label: 'Movie night rental', amount: 12, cat: 'fun' },
+  { day: 7, label: 'Riverside Market, weekly shop', amount: 80, cat: 'groceries' },
+  { day: 7, label: 'Electric, City Power', amount: 118, cat: 'utilities' },
+  { day: 8, label: 'Art supplies, Leo', amount: 28, cat: 'kids' },
+  { day: 9, label: 'Corner Bakery', amount: 18, cat: 'groceries' },
+  { day: 9, label: 'Gas, Shell on 5th', amount: 35, cat: 'transport' },
+  { day: 10, label: 'Takeout, Thai Garden', amount: 31, cat: 'dining' },
+  { day: 10, label: 'Light bulbs and batteries', amount: 19, cat: 'household' },
+  { day: 11, label: 'Riverside Market, top-up', amount: 41, cat: 'groceries' },
+  { day: 11, label: 'Internet, Northline', amount: 79, cat: 'utilities' },
+  { day: 12, label: 'Field trip, Sofia', amount: 35, cat: 'kids' },
+  { day: 12, label: 'Dentist copay, Sofia', amount: 45, cat: 'health' },
+  { day: 13, label: "Board game, Leo's birthday", amount: 29, cat: 'fun' },
+  { day: 13, label: 'Parking, downtown', amount: 12, cat: 'transport' },
+  { day: 14, label: 'Riverside Market, weekly shop', amount: 88, cat: 'groceries' },
+  { day: 14, label: 'Water, City Water', amount: 46, cat: 'utilities' },
+  { day: 15, label: "Pizza Friday, Tony's", amount: 26, cat: 'dining' },
+  { day: 16, label: 'Butcher, Harper and Son', amount: 27, cat: 'groceries' },
+  { day: 16, label: 'Gas, Shell on 5th', amount: 41, cat: 'transport' },
+  { day: 17, label: 'Kitchen towels', amount: 26, cat: 'household' },
+  { day: 18, label: 'Riverside Market, top-up', amount: 38, cat: 'groceries' },
+  { day: 18, label: 'New shoes, Leo', amount: 68, cat: 'kids' },
+  { day: 19, label: "Cafe, Sofia's birthday treat", amount: 22, cat: 'dining' },
+  { day: 19, label: 'Pharmacy, vitamins', amount: 24, cat: 'health' },
+  { day: 20, label: 'Bus pass top-up', amount: 18, cat: 'transport' },
+  { day: 20, label: 'Streaming, November', amount: 15, cat: 'fun' },
+  { day: 21, label: 'Riverside Market, weekly shop', amount: 84, cat: 'groceries' },
+  { day: 23, label: 'Corner Bakery', amount: 16, cat: 'groceries' },
+  { day: 23, label: 'Gas, Shell on 5th', amount: 36, cat: 'transport' },
+  { day: 24, label: 'Takeout, Thai Garden', amount: 19, cat: 'dining' },
+  { day: 24, label: 'Mini golf, family', amount: 34, cat: 'fun' },
+  { day: 25, label: 'Doctor visit copay, Maya', amount: 48, cat: 'health' },
+  { day: 26, label: 'School photos', amount: 42, cat: 'kids' },
+  { day: 26, label: 'Paper goods', amount: 21, cat: 'household' },
+  { day: 27, label: "Burger joint, Leo's pick", amount: 18, cat: 'dining' },
+  { day: 28, label: 'Riverside Market, weekly shop', amount: 79, cat: 'groceries' },
+  { day: 28, label: 'Ice cream stop', amount: 11, cat: 'fun' },
 ];
 
-// Category colours, shared by charts, envelopes and the transaction list.
-export const CATEGORY_COLORS = {
-  Housing: "#14524a", Groceries: "#d96c3f", Utilities: "#e8a94c",
-  Transport: "#7a9e7e", Kids: "#c97b9b", Dining: "#8a6fb8",
-  Fun: "#4f8a9b", Health: "#b0893c", Savings: "#2e7d6b", Income: "#14524a",
+// October by category, for the October versus November report. October
+// spent $3,415 in total; November spent $3,197.
+export const OCT_BY_CATEGORY = [
+  { id: 'housing', oct: 1450, cause: 'Rent is fixed. The insurance bill lands in November, not October.' },
+  { id: 'groceries', oct: 640, cause: 'Two big pantry shops in October. November cooked from the freezer twice a week.' },
+  { id: 'dining', oct: 210, cause: 'One fewer takeout night. Pizza Fridays stayed, the Thai delivery went.' },
+  { id: 'transport', oct: 205, cause: 'Same driving, one bus pass less.' },
+  { id: 'utilities', oct: 228, cause: 'The heating came on in the second week of November.' },
+  { id: 'kids', oct: 285, cause: 'October carried the field trip deposit. November was lunches and shoes.' },
+  { id: 'health', oct: 95, cause: "Sofia's dentist copay and Maya's checkup both fell in November." },
+  { id: 'fun', oct: 160, cause: 'October had the pumpkin patch tickets. November stayed home for movie nights.' },
+  { id: 'household', oct: 142, cause: 'October stocked the cleaning cupboard for the season.' },
+];
+
+// Twelve months of history: December 2025 through October 2026, plus
+// November 2026 which the site computes from TRANSACTIONS.
+export const PAST_MONTHS = [
+  { month: 'Dec 2025', income: 4850, spent: 3420 },
+  { month: 'Jan 2026', income: 4850, spent: 3050 },
+  { month: 'Feb 2026', income: 4800, spent: 2980 },
+  { month: 'Mar 2026', income: 4850, spent: 3150 },
+  { month: 'Apr 2026', income: 4850, spent: 3080 },
+  { month: 'May 2026', income: 4800, spent: 3220 },
+  { month: 'Jun 2026', income: 4850, spent: 3180 },
+  { month: 'Jul 2026', income: 4850, spent: 3310 },
+  { month: 'Aug 2026', income: 4800, spent: 3240 },
+  { month: 'Sep 2026', income: 4850, spent: 3090 },
+  { month: 'Oct 2026', income: 4850, spent: 3415 },
+];
+
+// Goals: what the monthly remainder is saved toward. `monthly` is the
+// amount set aside for this goal each month. The remainder left after the
+// four goals goes to the yearly bills pot.
+export const GOALS = [
+  { id: 'emergency', name: 'Emergency fund', saved: 1850, target: 6000, monthly: 500, note: 'Six months of rent and bills, for the month nobody plans.' },
+  { id: 'bali', name: 'Bali trip', saved: 1386, target: 2400, monthly: 400, note: 'Two weeks in Bali, flights and a small guesthouse by the beach.' },
+  { id: 'laptop', name: 'Laptop, Maya', saved: 450, target: 900, monthly: 150, note: "Maya's laptop is eight years old and holds her freelance work." },
+  { id: 'gifts', name: 'Holiday gifts', saved: 280, target: 300, monthly: 100, note: 'Gifts for both grandmothers and the kids’ cousins.' },
+];
+
+// Savings Flight: the Bali trip as a flight, with five milestones. The
+// other two destinations wait their turn.
+export const FLIGHT = {
+  current: 'bali',
+  monthly: 400,
+  destinations: [
+    { id: 'bali', name: 'Bali', target: 2400, saved: 1386, status: 'Flying now' },
+    { id: 'kyoto', name: 'Kyoto', target: 3800, saved: 0, status: 'Next' },
+    { id: 'lisbon', name: 'Lisbon', target: 2600, saved: 0, status: 'Later' },
+  ],
+  milestones: [
+    { at: 480, name: 'Takeoff' },
+    { at: 960, name: 'Cruising' },
+    { at: 1440, name: 'Halfway' },
+    { at: 1920, name: 'Descent' },
+    { at: 2400, name: 'Landing' },
+  ],
 };
+
+// Free joys: six November days that cost nothing and are logged anyway.
+export const JOYS = [
+  { day: 2, title: 'Sunset walk at the river park', note: 'Sofia spotted a heron and Leo tried to copy its walk.' },
+  { day: 8, title: 'Library story hour', note: 'Leo came home with three books and read two before bed.' },
+  { day: 14, title: 'Home movie night', note: 'Blankets, popcorn from the pantry, nothing spent.' },
+  { day: 19, title: 'Board game night', note: 'Leo won twice and insisted the dice were on his side.' },
+  { day: 23, title: 'Morning coffee on the porch', note: 'First frost. Maya and Daniel watched the street wake up.' },
+  { day: 29, title: 'Picnic by the river', note: 'Sandwiches from home and a paper boat race Leo refuses to lose.' },
+];
+
+// How we compare: U.S. monthly averages from the Bureau of Labor Statistics,
+// Consumer Expenditure Survey 2023, Report 1112, Table A (all consumer
+// units). Monthly figures are the annual averages divided by 12, rounded:
+// shelter $15,499 a year, food at home $6,053, food away $3,933, utilities
+// $4,625, transportation $13,174, healthcare $6,159, entertainment $3,635,
+// apparel $2,041, education $1,656, housekeeping supplies $818, personal
+// insurance and pensions $9,556, all spending $77,280. Four-person consumer
+// units average $105,683 a year (CES size of consumer unit table), or $8,807
+// a month. The Alvarez column is this November's spending, counted from the
+// transaction list in the view, never typed here.
+export const BLS_SOURCE = 'U.S. Bureau of Labor Statistics, Consumer Expenditure Survey 2023, Report 1112 (category averages) and the CES size of consumer unit table (four-person total)';
+export const BLS_FOUR_PERSON_TOTAL = 8807;
+export const BLS_TOTAL = 6440;
+export const BLS_SAVING = 796;
+export const BLS_COMPARE = [
+  { label: 'Housing', blsLabel: 'Shelter', env: 'housing', bls: 1292, note: 'City rent runs above the national average.' },
+  { label: 'Groceries', blsLabel: 'Food at home', env: 'groceries', bls: 504, note: 'Four mouths, and November stocked the pantry.' },
+  { label: 'Dining out', blsLabel: 'Food away from home', env: 'dining', bls: 328, note: 'Pizza Fridays, but the delivery apps stay deleted.' },
+  { label: 'Transport', blsLabel: 'Transportation', env: 'transport', bls: 1098, note: 'No car payment. The average includes $462 a month in car purchases; the Alvarez car is paid off, so transport is gas and bus passes.' },
+  { label: 'Utilities', blsLabel: 'Utilities, fuels and public services', env: 'utilities', bls: 385, note: 'Small flat, short showers, lights off.' },
+  { label: 'Kids and school', blsLabel: 'Education and apparel', env: 'kids', bls: 308, note: 'The national figure mixes tuition and clothing for the whole household. The Alvarez envelope covers school costs and the kids’ clothes.' },
+  { label: 'Health', blsLabel: 'Healthcare', env: 'health', bls: 513, note: 'Copays and the pharmacy. The average includes health insurance premiums, which this envelope does not.' },
+  { label: 'Fun', blsLabel: 'Entertainment', env: 'fun', bls: 303, note: 'Movie nights at home and one mini golf game, against a national average three times higher.' },
+  { label: 'Household', blsLabel: 'Housekeeping supplies', env: 'household', bls: 68, note: 'Cleaning and paper goods, a little above the national average for supplies.' },
+];

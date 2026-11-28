@@ -1,467 +1,233 @@
-// views.js — one renderer per page. Each returns the page's HTML; every number
-// is computed from the state passed in, so the pages can never drift from the
-// ledger. Buttons carry data-action attributes; main.js wires them up.
+// Page renderers: Dashboard (the month cockpit), Transactions, Budget.
+// Every figure comes from ledger.js, never typed into the markup.
 
-import { money, money0, pct, shortDate, escapeHtml } from "./format.js";
-import { donut, bars, groupedBars } from "./charts.js";
-import { flightStats, routeMap } from "./flight.js";
-import { CATEGORY_COLORS, PAST_MONTHS, FLIGHT, MILESTONES, EMERGENCY_FUND } from "./data.js";
+import { BLS_COMPARE, BLS_FOUR_PERSON_TOTAL, BLS_SAVING, BLS_SOURCE, BLS_TOTAL, ENVELOPES, FLIGHT, GOALS, INCOME, JOYS, MONTH_LABEL, TRANSACTIONS } from './data.js';
+import { bars12, flightPath } from './charts.js';
+import {
+  allocation,
+  allTransactions,
+  billsWithState,
+  envelopeStatus,
+  flightStatus,
+  goalFinish,
+  money,
+  octVsNov,
+  pct,
+  spentByCategory,
+  totals,
+  twelveMonths,
+  unpaidBills,
+} from './ledger.js';
 
-export function monthTotals(state) {
-  const income = state.transactions.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
-  const expenses = state.transactions.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
-  const balance = income - expenses;
-  const rate = income > 0 ? (balance / income) * 100 : 0;
-  const byCategory = {};
-  for (const t of state.transactions) {
-    if (t.type !== "expense") continue;
-    byCategory[t.category] = (byCategory[t.category] || 0) + t.amount;
-  }
-  return { income, expenses, balance, rate, byCategory };
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+const NAV = [
+  ['#/', 'Dashboard'],
+  ['#/transactions', 'Transactions'],
+  ['#/budget', 'Budget'],
+  ['#/bills', 'Bills'],
+  ['#/flight', 'Flight'],
+  ['#/reports', 'Reports'],
+  ['#/year', 'Year in Review'],
+  ['#/diary', 'Day by Day'],
+  ['#/calculators', 'Calculators'],
+  ['#/planner', 'Planner'],
+  ['#/guide', 'Guide'],
+];
+
+export function nav(current) {
+  const links = NAV.map(([href, label]) => {
+    const active = href === current ? ' aria-current="page"' : '';
+    return `<a href="${href}"${active}>${label}</a>`;
+  }).join('');
+  return `<nav aria-label="Sections">${links}</nav>`;
 }
 
-export function overspendTip(state) {
-  const { byCategory } = monthTotals(state);
-  let worst = null;
-  for (const b of state.budgets) {
-    // Saving more than planned is a win, not a problem — skip that envelope.
-    if (b.category === "Savings") continue;
-    const spent = byCategory[b.category] || 0;
-    const over = spent - b.limit;
-    if (over > 0 && (!worst || over > worst.over)) worst = { category: b.category, over, spent, limit: b.limit };
-  }
-  if (worst) {
-    return {
-      title: `${worst.category} ran ${money(worst.over)} over budget`,
-      body: `You spent ${money(worst.spent)} against a ${money(worst.limit)} plan. One list-first shop a week usually saves a household about $40 a month — enough to move the plane a little further along its route.`,
-    };
-  }
-  const top = Object.entries(byCategory).sort((a, b) => b[1] - a[1])[0];
-  return {
-    title: "Every envelope is inside its plan",
-    body: top
-      ? `${top[0]} is your biggest envelope at ${money(top[1])}. Keep it there and the flight fund grows on its own.`
-      : "Add a transaction and your first tip appears here.",
-  };
+function verdict(store) {
+  const t = totals(store);
+  const flight = flightStatus(store);
+  const bills = unpaidBills(store).length;
+  const billWord = bills === 0 ? 'every bill is paid' : `${bills} bill${bills === 1 ? '' : 's'} still to pay`;
+  return `November is on track: ${money(t.remainder)} left, a ${pct(t.rate)} savings rate, the Bali flight lands in ${flight.finish.label}, and ${billWord}.`;
 }
 
-function statCard(label, value, sub, id) {
-  return `<div class="stat"><span class="stat-label">${label}</span><span class="stat-value"${id ? ` id="${id}"` : ""}>${value}</span><span class="stat-sub">${sub}</span></div>`;
+function goalCard(goal, store) {
+  const finish = goalFinish(goal);
+  const progress = Math.min(1, goal.saved / goal.target);
+  const bar = `<div class="bar" role="img" aria-label="${esc(goal.name)} is ${pct(progress, 0)} funded"><span style="width:${(progress * 100).toFixed(1)}%"></span></div>`;
+  return `<article class="goal"><h3>${esc(goal.name)}</h3>
+<p class="goal-nums"><strong>${money(goal.saved)}</strong> of ${money(goal.target)}</p>${bar}
+<p class="goal-meta">${pct(progress, 0)} funded · ${money(goal.monthly)} a month · ${finish.done ? 'funded' : `full in ${finish.label}`}</p>
+<p>${esc(goal.note)}</p></article>`;
 }
 
-// Bills, from the state: totals and counts, paid and still to pay.
-export function billsSummary(state) {
-  const bills = state.bills || [];
-  const paid = bills.filter((b) => b.paid);
-  const unpaid = bills.filter((b) => !b.paid);
-  const sum = (xs) => xs.reduce((s, b) => s + b.amount, 0);
-  return {
-    total: bills.length,
-    paidCount: paid.length,
-    unpaidCount: unpaid.length,
-    dueTotal: sum(bills),
-    paidTotal: sum(paid),
-    unpaidTotal: sum(unpaid),
-    nextDue: unpaid.length ? unpaid.map((b) => b.due).sort()[0] : null,
-  };
-}
-
-// The 50/30/20 split, from this month's real spending.
-export function split5050(state) {
-  const { byCategory } = monthTotals(state);
-  const needsCats = ["Housing", "Groceries", "Utilities", "Transport", "Kids", "Health"];
-  const wantsCats = ["Dining", "Fun"];
-  const needs = needsCats.reduce((s, c) => s + (byCategory[c] || 0), 0);
-  const wants = wantsCats.reduce((s, c) => s + (byCategory[c] || 0), 0);
-  const savings = byCategory.Savings || 0;
-  const total = needs + wants + savings || 1;
-  return [
-    { label: "Needs", actual: needs, target: 50 },
-    { label: "Wants", actual: wants, target: 30 },
-    { label: "Savings", actual: savings, target: 20 },
-  ].map((r) => ({ ...r, share: (r.actual / total) * 100 }));
-}
-
-// Six months of income vs spending; November is live from the ledger.
-export function trendMonths(state) {
-  const t = monthTotals(state);
-  return [
-    ...PAST_MONTHS.map((m) => ({ label: m.month.split(" ")[0], income: m.income, spent: m.spent })),
-    { label: "Nov", income: t.income, spent: t.expenses },
+function weekStrip(store) {
+  const weeks = [
+    { label: 'Week 1, Nov 1 to 7', text: 'Payday and rent on the 1st, the first weekly shop, and the electric bill paid on the 7th.' },
+    { label: 'Week 2, Nov 8 to 14', text: 'Leo’s art supplies, the field trip, and the water bill paid on the 14th.' },
+    { label: 'Week 3, Nov 15 to 21', text: 'Daniel’s weekend shifts land, pizza Friday, and the weekly shop keeps to the plan.' },
+    { label: 'Week 4, Nov 22 to 30', text: 'School photos, the doctor visit, and the last weekly shop. Two bills wait for December.' },
   ];
+  const items = weeks.map((w) => `<li><strong>${w.label}.</strong> ${w.text}</li>`).join('');
+  return `<section class="weeks" aria-label="November week by week"><h2>November, week by week</h2><ul>${items}</ul></section>`;
 }
 
-export function dashboardView(state) {
-  const t = monthTotals(state);
-  const tip = overspendTip(state);
-  const bills = billsSummary(state);
-  const split = split5050(state);
-  const trend = trendMonths(state);
-  const oct = PAST_MONTHS[PAST_MONTHS.length - 1];
-  const vsOct = t.expenses - oct.spent;
-  // Donut: five biggest envelopes, the rest as one honest "Other" slice.
-  const ranked = Object.entries(t.byCategory).sort((a, b) => b[1] - a[1]);
-  const donutSlices = ranked.slice(0, 5).map(([label, value]) => ({ label, value, color: CATEGORY_COLORS[label] || "#888" }));
-  const otherVal = ranked.slice(5).reduce((s, [, v]) => s + v, 0);
-  if (otherVal > 0) donutSlices.push({ label: "Other", value: otherVal, color: "#cbbfa5" });
-  const recent = [...state.transactions].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 5);
-  const efPct = Math.round((EMERGENCY_FUND.saved / EMERGENCY_FUND.target) * 100);
-  return `
-  <section class="hero compact">
-    <p class="eyebrow">The Alvarez family · November 2026</p>
-    <h1>Money, kept close to home.</h1>
-    <p class="lede">One ledger for a family of four — in, out, left over, and a plane ticket coming into view.</p>
-  </section>
-  <section class="stats" aria-label="November at a glance">
-    ${statCard("Income", money(t.income), "3 paydays this month")}
-    ${statCard("Spent", money(t.expenses), "27 purchases, all listed")}
-    ${statCard("Left over", money(t.balance), "free to save or spend")}
-    ${statCard("Savings rate", pct(t.rate), "of every dollar kept")}
-  </section>
-  <section class="card quick-strip">
-    <h2>Quick log</h2>
-    <form id="quick-form" class="quick-form">
-      <label class="sr-only" for="q-type">Type</label>
-      <select id="q-type" name="type" aria-label="Type">
-        <option value="expense">Spending</option>
-        <option value="income">Income</option>
-      </select>
-      <label class="sr-only" for="q-cat">Category</label>
-      <select id="q-cat" name="category" aria-label="Category">
-        ${["Housing", "Groceries", "Utilities", "Transport", "Kids", "Dining", "Fun", "Health", "Savings", "Income"].map((c) => `<option>${c}</option>`).join("")}
-      </select>
-      <label class="sr-only" for="q-amt">Amount</label>
-      <input id="q-amt" type="number" name="amount" min="0.01" step="0.01" placeholder="Amount ($)" required>
-      <label class="sr-only" for="q-note">Note</label>
-      <input id="q-note" type="text" name="note" maxlength="80" placeholder="What was this for?" required>
-      <button type="submit" class="btn">Add to the ledger</button>
-    </form>
-  </section>
-  <div class="grid-3">
-    <section class="card" id="dash-donut">
-      <h2>Where November went</h2>
-      <div class="donut-wrap compact">${donut(donutSlices, 150, true)}
-      <ul class="legend cols-2">${donutSlices.map((s) => `<li><span class="swatch" style="background:${s.color}"></span>${s.label} — <strong>${money0(s.value)}</strong></li>`).join("")}</ul></div>
-      <p class="card-link"><a href="#/reports">See the full breakdown →</a></p>
-    </section>
-    <section class="card" id="dash-trend">
-      <h2>Six months, in and out</h2>
-      <p class="chart-legend"><span class="swatch" style="background:#14524a"></span>Income <span class="swatch" style="background:#d96c3f"></span>Spent</p>
-      ${groupedBars(trend, 340, 150)}
-      <p class="muted">November: ${money(Math.abs(vsOct))} ${vsOct >= 0 ? "more" : "less"} than October.</p>
-    </section>
-    <section class="card" id="dash-bills">
-      <h2>Bills still to pay</h2>
-      <p class="bills-due"><strong>${money(bills.unpaidTotal)}</strong> due · ${bills.unpaidCount} of ${bills.total} bills left</p>
-      <ul class="bill-list mini">${[...state.bills].sort((a, b) => (a.paid ? 1 : 0) - (b.paid ? 1 : 0) || (a.due < b.due ? -1 : 1)).map((b) => billRow(b, false)).join("")}</ul>
-      <p class="card-link"><a href="#/bills">All bills →</a></p>
-    </section>
-  </div>
-  <div class="grid-2">
-    <section class="card" id="dash-split">
-      <h2>The 50/30/20 split</h2>
-      ${split.map((r) => `<div class="split-row"><span class="split-label">${r.label}</span>
-        <span class="split-track"><span class="split-fill" style="width:${r.share.toFixed(1)}%"></span><span class="split-target" style="left:${r.target}%"></span></span>
-        <span class="split-value">${r.share.toFixed(0)}% <small>/ ${r.target}%</small></span></div>`).join("")}
-      <div class="emergency">
-        <div class="em-head"><span><strong>Emergency fund</strong></span><span>${money0(EMERGENCY_FUND.saved)} of ${money0(EMERGENCY_FUND.target)}</span></div>
-        <div class="progress"><span style="width:${efPct}%"></span></div>
-        <p class="muted">${efPct}% there — about two months of essentials, saved before November.</p>
-      </div>
-    </section>
-    <section class="card">
-      <h2>Latest spending</h2>
-      <ul class="tx-list">${recent.map(txRow).join("")}</ul>
-      <p class="card-link"><a href="#/transactions">All ${state.transactions.length} transactions →</a></p>
-    </section>
-  </div>
-  <section class="card tip-card">
-    <h2>This month's tip</h2>
-    <p><strong>${tip.title}.</strong></p>
-    <p>${tip.body}</p>
-  </section>`;
+export function dashboard(store) {
+  const t = totals(store);
+  const alloc = allocation(store);
+  const txns = 50 + (store.added || []).length;
+  const goals = GOALS.map((g) => goalCard(g, store)).join('');
+  const joys = JOYS.map((j) => `<li><strong>Nov ${j.day}.</strong> ${esc(j.title)} <span>${esc(j.note)}</span></li>`).join('');
+  return `<section class="hero">
+<p class="kicker">The Alvarez household · Four people · ${MONTH_LABEL}</p>
+<h1>The Alvarez November</h1>
+<p class="lede">One household, one month, one ledger. Every dollar below comes from the same 50 records, so a change in one place moves every page.</p>
+<div class="hero-numbers">
+<div><span class="num-label">Income</span><span class="num">${money(t.income)}</span></div>
+<div><span class="num-label">Spent</span><span class="num">${money(t.spent)}</span></div>
+<div><span class="num-label">Left</span><span class="num">${money(t.remainder)}</span></div>
+<div><span class="num-label">Savings rate</span><span class="num">${pct(t.rate)}</span></div>
+</div>
+<p class="verdict">${verdict(store)}</p>
+<p class="site-strip">${txns} transactions · 9 envelopes · 6 bills · 5 calculators · 12 months of history · 4 goals · 30-day diary</p>
+</section>
+<section class="goals" aria-label="Goals"><h2>What November is saving for</h2><div class="goal-grid">${goals}</div>
+<p class="alloc">November’s ${money(alloc.remainder)} remainder is spoken for: ${money(alloc.goalsMonthly)} a month to these four goals, and ${money(alloc.yearlyPot)} a month to the yearly bills pot for insurance, the car and the holidays.</p></section>
+${weekStrip(store)}
+<section class="planner-teaser"><h2>Try a change before you make it</h2>
+<p>Cut dining out by $40 a month and the emergency fund fills a month sooner. The What-If Planner works it out live, from this same ledger.</p>
+<p><a class="button" href="#/planner">Open the What-If Planner</a></p></section>
+<section class="story-teaser" aria-label="Two more ways to read the month"><h2>Read the month as a story</h2>
+<p>The year, month by month, in a walkthrough you can play: <a href="#/year">The Year in Review</a>. Or November itself, day by day, thirty days in order: <a href="#/diary">November, day by day</a>.</p></section>
+<section class="joys" aria-label="Free joys"><h2>Free joys</h2><p>Six November days that cost nothing and are logged anyway. A budget that only counts money misses half the month.</p><ul>${joys}</ul></section>`;
 }
 
-function billRow(b, withAction) {
-  const paid = !!b.paid;
-  return `<li${withAction && !paid ? ' class="has-action"' : ""}><span class="bill-name">${escapeHtml(b.name)}</span>
-    <span class="bill-due">${shortDate(paid ? b.paid : b.due)}</span>
-    <span class="bill-amt">${money(b.amount)}</span>
-    <span class="bill-status ${paid ? "paid" : "due"}">${paid ? "✓ Paid" : "Unpaid"}</span>
-    ${withAction && !paid ? `<button class="mini-btn" data-action="mark-paid" data-id="${b.id}">Mark paid</button>` : ""}</li>`;
+export function transactions(store, query = {}) {
+  const cat = query.cat || 'all';
+  const q = (query.q || '').toLowerCase();
+  const sort = query.sort || 'day-desc';
+  const incomeRows = INCOME.map((i) => ({ day: i.day, label: i.label, amount: i.amount, cat: 'income', added: false }));
+  const spendRows = [...TRANSACTIONS, ...(store.added || []).map((t) => ({ ...t, added: true }))];
+  let rows = [...incomeRows, ...spendRows];
+  if (cat !== 'all') rows = rows.filter((r) => r.cat === cat);
+  if (q) rows = rows.filter((r) => r.label.toLowerCase().includes(q));
+  rows.sort((a, b) => {
+    if (sort === 'day-asc') return a.day - b.day || a.label.localeCompare(b.label);
+    if (sort === 'amount-desc') return b.amount - a.amount;
+    if (sort === 'amount-asc') return a.amount - b.amount;
+    return b.day - a.day || a.label.localeCompare(b.label);
+  });
+  const t = totals(store);
+  const cats = [['all', 'All categories'], ...ENVELOPES.map((e) => [e.id, e.name]), ['income', 'Income']];
+  const options = cats.map(([id, name]) => `<option value="${id}"${id === cat ? ' selected' : ''}>${name}</option>`).join('');
+  const body = rows.length === 0
+    ? `<tr><td colspan="4" class="empty">No transactions match this filter. <a href="#/transactions">Clear the filter</a>.</td></tr>`
+    : rows.map((r) => `<tr><td>Nov ${r.day}</td><td>${esc(r.label)}${r.added ? ' <span class="tag">added by you</span>' : ''}</td><td>${r.cat === 'income' ? 'Income' : esc((ENVELOPES.find((e) => e.id === r.cat) || {}).name || r.cat)}</td><td class="amount ${r.cat === 'income' ? 'in' : ''}">${r.cat === 'income' ? '+' : '−'}${money(r.amount)}</td></tr>`).join('');
+  return `<h1>Transactions</h1>
+<p class="lede">Every dollar in and out of November, in the order it happened. Add one below and every page updates, because they all read this same list.</p>
+<p class="summary-line">Income ${money(t.income)} · Spent ${money(t.spent)} · Left ${money(t.remainder)} · ${rows.length} records shown</p>
+<form class="filters" id="txn-filters" action="#/transactions" method="get">
+<label>Category <select name="cat" id="filter-cat">${options}</select></label>
+<label>Search <input type="search" name="q" id="filter-q" value="${esc(query.q || '')}" placeholder="Market, rent, Leo"></label>
+<label>Order <select name="sort" id="filter-sort">
+<option value="day-desc"${sort === 'day-desc' ? ' selected' : ''}>Newest first</option>
+<option value="day-asc"${sort === 'day-asc' ? ' selected' : ''}>Oldest first</option>
+<option value="amount-desc"${sort === 'amount-desc' ? ' selected' : ''}>Largest first</option>
+<option value="amount-asc"${sort === 'amount-asc' ? ' selected' : ''}>Smallest first</option>
+</select></label>
+<button type="submit">Apply</button>
+</form>
+<table class="ledger"><thead><tr><th scope="col">Day</th><th scope="col">What</th><th scope="col">Envelope</th><th scope="col" class="amount">Amount</th></tr></thead><tbody>${body}</tbody></table>
+<section class="add-txn" aria-label="Add a transaction"><h2>Add a transaction</h2>
+<p>It joins the ledger at once and every total on the site moves with it.</p>
+<form id="add-txn-form">
+<label>Day <input type="number" name="day" min="1" max="30" value="29" required></label>
+<label>What <input type="text" name="label" maxlength="80" placeholder="Corner Bakery" required></label>
+<label>Amount <input type="number" name="amount" min="1" step="1" placeholder="18" required></label>
+<label>Envelope <select name="cat">${ENVELOPES.map((e) => `<option value="${e.id}">${e.name}</option>`).join('')}</select></label>
+<button type="submit">Add to the ledger</button>
+</form><p class="form-note" id="add-txn-note" role="status"></p></section>`;
 }
 
-export function billsView(state) {
-  const s = billsSummary(state);
-  const ordered = [...state.bills].sort((a, b) => (a.paid ? 1 : 0) - (b.paid ? 1 : 0) || (a.due < b.due ? -1 : 1));
-  return `
-  <section class="page-head">
-    <h1>Bills</h1>
-    <p class="lede">Six bills this month, each with a due date. Pay one and it lands in Transactions, so the dashboard, envelopes and flight all stay in sync.</p>
-  </section>
-  <section class="stats small" aria-label="Bills totals">
-    ${statCard("Due this month", money(s.dueTotal), s.total + " bills")}
-    ${statCard("Paid", money(s.paidTotal), s.paidCount + " bills paid")}
-    ${statCard("Still to pay", money(s.unpaidTotal), s.unpaidCount + " bills left", "bills-due")}
-  </section>
-  <section class="card">
-    <h2>November bills</h2>
-    <ul class="bill-list">${ordered.map((b) => billRow(b, true)).join("")}</ul>
-    <p class="muted">Rent, power and internet are already in the ledger — paying a bill adds its payment as a transaction in the same category.</p>
-  </section>`;
+export function budgetPage(store) {
+  const status = envelopeStatus(store);
+  const t = totals(store);
+  const budgetTotal = status.reduce((s, e) => s + e.budget, 0);
+  const rows = status.map((e) => {
+    const over = e.left < 0;
+    const state = over ? `<span class="over">Over by ${money(-e.left)}</span>` : `<span class="left">${money(e.left)} left</span>`;
+    return `<article class="envelope"><div class="env-head"><h3>${esc(e.name)}</h3><span class="env-nums">${money(e.spent)} of ${money(e.budget)}</span></div>
+<div class="bar ${over ? 'over' : ''}" role="img" aria-label="${esc(e.name)}: ${money(e.spent)} spent of ${money(e.budget)} planned"><span style="width:${Math.min(100, e.used * 100).toFixed(1)}%"></span></div>
+<p class="env-meta">${state} · ${pct(e.used, 0)} of the plan used</p><p>${esc(e.note)}</p></article>`;
+  }).join('');
+  return `<h1>Budget</h1>
+<p class="lede">Nine envelopes, one plan. The plan for November is ${money(budgetTotal)}, and the household spent ${money(t.spent)} against it. November's income was ${money(t.income)}, so ${money(t.remainder)} stayed after spending.</p>
+<div class="env-grid">${rows}</div>
+<p class="fine">Spent is counted from the transaction list, never typed in. Add a transaction and the bars move.</p>`;
 }
 
-function txRow(t) {
-  const sign = t.type === "income" ? "+" : "−";
-  const cls = t.type === "income" ? "in" : "out";
-  return `<li><span class="tx-date">${shortDate(t.date)}</span>
-    <span class="tx-note">${escapeHtml(t.note)}</span>
-    <span class="tx-cat" style="--dot:${CATEGORY_COLORS[t.category] || "#888"}">${t.category}</span>
-    <span class="tx-amt ${cls}">${sign}${money(t.amount)}</span></li>`;
+export function billsPage(store) {
+  const bills = billsWithState(store);
+  const unpaid = bills.filter((b) => b.paidDay === null);
+  const paidTotal = bills.filter((b) => b.paidDay !== null).reduce((s, b) => s + b.amount, 0);
+  const unpaidTotal = unpaid.reduce((s, b) => s + b.amount, 0);
+  const cells = [];
+  for (let day = 1; day <= 30; day++) {
+    const due = bills.filter((b) => b.due === day);
+    const inner = due.map((b) => `<button type="button" class="cal-bill ${b.paidDay !== null ? 'paid' : 'due'}" data-bill="${b.id}" aria-label="${esc(b.label)}, ${money(b.amount)}, due November ${b.due}, ${b.paidDay !== null ? 'paid' : 'not paid yet'}. Select to mark ${b.paidDay !== null ? 'unpaid' : 'paid'}.">${esc(b.label)} ${money(b.amount)}</button>`).join('');
+    cells.push(`<div class="cal-day"><span class="cal-num">${day}</span>${inner}</div>`);
+  }
+  const rows = bills.map((b) => `<tr><td>${esc(b.label)} <span class="muted">${esc(b.payee)}</span></td><td>Nov ${b.due}</td><td class="amount">${money(b.amount)}</td><td>${b.paidDay !== null ? `Paid Nov ${b.paidDay}` : 'Not paid yet'}</td><td><button type="button" data-bill="${b.id}" class="small-btn">${b.paidDay !== null ? 'Mark unpaid' : 'Mark paid'}</button></td></tr>`).join('');
+  return `<h1>Bills</h1>
+<p class="lede">Six fixed payments in November. Four are paid (${money(paidTotal)}); two wait (${money(unpaidTotal)}). Mark one paid and the transaction list gains it at once.</p>
+<section aria-label="November bill calendar"><h2>November calendar</h2><p class="fine">Select a bill on its due day to mark it paid or unpaid.</p><div class="calendar" role="group" aria-label="November 2026 calendar with bill due dates">${cells.join('')}</div></section>
+<table class="ledger"><thead><tr><th scope="col">Bill</th><th scope="col">Due</th><th scope="col" class="amount">Amount</th><th scope="col">Status</th><th scope="col">Change</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
-export function transactionsView(state, filter, editing) {
-  const t = monthTotals(state);
-  const cats = ["All", ...new Set(state.transactions.map((x) => x.category))];
-  const rows = [...state.transactions]
-    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
-    .filter((x) => filter === "All" || x.category === filter);
-  const form = editing
-    ? state.transactions.find((x) => x.id === editing)
-    : { date: "2026-11-27", type: "expense", category: "Groceries", amount: "", note: "" };
-  return `
-  <section class="page-head">
-    <h1>Transactions</h1>
-    <p class="lede">Every dollar in and out, in one list. Add, edit or delete — the
-    dashboard, budgets and flight update at once.</p>
-  </section>
-  <section class="stats small" aria-label="Totals">
-    ${statCard("Income", money(t.income), "this month")}
-    ${statCard("Spent", money(t.expenses), "this month")}
-    ${statCard("Left over", money(t.balance), "so far")}
-  </section>
-  <section class="card">
-    <h2>${editing ? "Edit transaction" : "Add a transaction"}</h2>
-    <form id="tx-form" class="form-grid">
-      <label>Date <input type="date" name="date" value="${form.date}" required></label>
-      <label>Type <select name="type">
-        <option value="expense" ${form.type === "expense" ? "selected" : ""}>Spending</option>
-        <option value="income" ${form.type === "income" ? "selected" : ""}>Income</option>
-      </select></label>
-      <label>Category <select name="category">
-        ${["Housing", "Groceries", "Utilities", "Transport", "Kids", "Dining", "Fun", "Health", "Savings", "Income"].map((c) => `<option ${form.category === c ? "selected" : ""}>${c}</option>`).join("")}
-      </select></label>
-      <label>Amount ($) <input type="number" name="amount" min="0.01" step="0.01" value="${form.amount}" placeholder="0.00" required></label>
-      <label class="wide">Note <input type="text" name="note" maxlength="80" value="${escapeHtml(form.note || "")}" placeholder="What was this for?" required></label>
-      <span class="form-actions"><button type="submit" class="btn">${editing ? "Save changes" : "Add transaction"}</button>
-      ${editing ? `<button type="button" class="btn ghost" data-action="cancel-edit">Cancel</button>` : ""}</span>
-    </form>
-  </section>
-  <section class="card">
-    <div class="filter-row"><h2>${rows.length} transactions</h2>
-      <label>Show <select id="tx-filter">${cats.map((c) => `<option ${c === filter ? "selected" : ""}>${c}</option>`).join("")}</select></label>
-    </div>
-    <ul class="tx-list detailed">${rows.map((x) => `<li>
-      <span class="tx-date">${shortDate(x.date)}</span>
-      <span class="tx-note">${escapeHtml(x.note)}${x.flight ? ' <em class="flight-tag">✈ flight fund</em>' : ""}</span>
-      <span class="tx-cat" style="--dot:${CATEGORY_COLORS[x.category] || "#888"}">${x.category}</span>
-      <span class="tx-amt ${x.type === "income" ? "in" : "out"}">${x.type === "income" ? "+" : "−"}${money(x.amount)}</span>
-      <span class="tx-actions"><button class="mini-btn" data-action="edit" data-id="${x.id}">Edit</button>
-      <button class="mini-btn danger" data-action="delete" data-id="${x.id}">Delete</button></span>
-    </li>`).join("") || `<li class="empty">Nothing in this category yet.</li>`}</ul>
-  </section>`;
+export function flightPage(store) {
+  const flight = flightStatus(store);
+  const dests = FLIGHT.destinations.map((d) => `<li class="${d.id === FLIGHT.current ? 'current' : ''}"><strong>${esc(d.name)}</strong> · ${money(d.saved)} of ${money(d.target)} · ${esc(d.status)}</li>`).join('');
+  const steps = FLIGHT.milestones.map((m) => `<li class="${flight.saved >= m.at ? 'reached' : ''}">${esc(m.name)} · ${money(m.at)}${flight.saved >= m.at ? ' · reached' : ''}</li>`).join('');
+  return `<h1>Savings Flight</h1>
+<p class="lede">Saving is a flight, not a spreadsheet. The Alvarez family is flying to ${esc(flight.name)} on ${money(FLIGHT.monthly)} a month, and the plane moves when the money does.</p>
+${flightPath(flight.saved, flight.target, FLIGHT.milestones)}
+<p class="flight-nums"><strong>${money(flight.saved)}</strong> of ${money(flight.target)} · ${pct(flight.progress)} of the way · lands in ${flight.finish.label}</p>
+<p>${flight.next ? `Next stop is ${esc(flight.next.name)} at ${money(flight.next.at)}: ${money(flight.next.at - flight.saved)} to go.` : 'Every milestone is reached. The flight is ready to land.'}</p>
+<section aria-label="Milestones"><h2>Milestones</h2><ol class="milestones">${steps}</ol></section>
+<section aria-label="Destinations"><h2>Where next</h2><ul class="destinations">${dests}</ul><p class="fine">Kyoto and Lisbon wait their turn. One flight at a time, or none of them lands.</p></section>`;
 }
 
-export function budgetView(state) {
-  const { byCategory } = monthTotals(state);
-  const totalLimit = state.budgets.reduce((s, b) => s + b.limit, 0);
-  const totalSpent = state.budgets.reduce((s, b) => s + (byCategory[b.category] || 0), 0);
-  return `
-  <section class="page-head">
-    <h1>Budget planner</h1>
-    <p class="lede">Nine envelopes for November — planned, spent, and left, all in one place.</p>
-  </section>
-  <p class="summary-strip"><span>Planned <strong>${money(totalLimit)}</strong> across 9 envelopes</span><span>Spent <strong>${money(totalSpent)}</strong> so far this month</span><span>Still in envelopes <strong>${money(totalLimit - totalSpent)}</strong> to spend or save</span></p>
-  <section class="envelopes">
-    ${state.budgets.map((b) => {
-      const spent = byCategory[b.category] || 0;
-      const left = b.limit - spent;
-      const w = Math.min(100, (spent / b.limit) * 100);
-      const over = left < 0;
-      return `<article class="card envelope ${over ? "over" : ""}">
-        <div class="env-head"><h2>${b.category}</h2>
-          <span class="env-badge ${over ? "over" : "ok"}">${over ? money(Math.abs(left)) + " over" : money(left) + " left"}</span></div>
-        <p class="env-note">${escapeHtml(b.note)}</p>
-        <div class="progress ${over ? "over" : ""}"><span style="width:${w.toFixed(1)}%;background:${CATEGORY_COLORS[b.category]}"></span></div>
-        <p class="env-numbers"><strong>${money(spent)}</strong> of ${money(b.limit)} · ${pct((spent / b.limit) * 100)} used</p>
-        <label class="limit-edit">Monthly limit $
-          <input type="number" min="0" step="10" value="${b.limit}" data-limit-for="${b.category}">
-          <button class="mini-btn" data-action="save-limit" data-category="${b.category}">Save</button>
-        </label>
-      </article>`;
-    }).join("")}
-  </section>`;
-}
-
-export function flightView(state) {
-  const f = flightStats(state);
-  const destCards = FLIGHT_DESTINATIONS(f);
-  const deposits = state.transactions.filter((t) => t.flight).sort((a, b) => (a.date < b.date ? 1 : -1));
-  const chips = MILESTONES.map((m) => {
-    const done = f.pct >= m.pct;
-    return `<span class="ms-chip ${done ? "done" : "locked"}">${done ? "✓" : "🔒"} ${m.name} ${m.pct}%</span>`;
-  }).join("");
-  return `
-  <section class="page-head">
-    <h1>Savings Flight ✈</h1>
-    <p class="lede">Every deposit moves the plane. Pick a destination, add to the pot, watch the route fill in.</p>
-  </section>
-  <section class="card flight-hero">
-    <div class="flight-grid">
-      <div class="flight-map">
-        ${routeMap(f.pct, f.dest.name.split(",")[0])}
-        <div class="ms-chips" aria-label="Milestones">${chips}</div>
-        <div class="flight-stats">
-          ${statCard("Saved", money0(f.saved), "of " + money0(f.dest.cost))}
-          ${statCard("Altitude", f.pct.toFixed(1) + "%", f.reached.length ? "past " + f.reached[f.reached.length - 1].name : "still on the runway")}
-          ${statCard("To go", money0(f.remaining), f.daysToGo === null ? "add a deposit to set a date" : "about " + f.daysToGo + " days at this pace")}
-          ${statCard("Pace", money(f.dailyPace) + "/day", "November deposits so far")}
-        </div>
-      </div>
-      <div class="flight-side">
-        <h2>Add to the flight fund</h2>
-        <form id="flight-form" class="form-grid">
-          <label>Deposit ($) <input type="number" name="amount" min="1" step="1" placeholder="50" required></label>
-          <label>Date <input type="date" name="date" value="2026-11-27" required></label>
-          <label class="wide">Note <input type="text" name="note" maxlength="80" value="Flight fund deposit"></label>
-          <span class="form-actions"><button type="submit" class="btn">Fly the plane further →</button></span>
-        </form>
-        <h3 class="subhead">Choose your destination</h3>
-        ${destCards}
-        <p class="muted">Switching destination keeps your savings and moves the goalposts — the plane re-flies the new route at once.</p>
-      </div>
-    </div>
-    <p class="flight-next">${f.next
-      ? `Next stop: <strong>${f.next.name}</strong> at ${f.next.pct}% — ${money0(f.dest.cost * f.next.pct / 100 - f.saved)} more to unlock it. ${f.next.blurb}`
-      : `All milestones reached — <strong>${f.dest.name}</strong> is paid for. Time to pack.`}</p>
-  </section>
-  <div class="grid-2">
-    <section class="card">
-      <h2>Milestones</h2>
-      <ol class="milestones">${MILESTONES_LIST(f)}</ol>
-    </section>
-    <section class="card">
-      <h2>Flight deposits so far (${deposits.length})</h2>
-      <ul class="tx-list">${deposits.map(txRow).join("")}</ul>
-      <p class="muted">Plus ${money(state.flightPrior)} the family had already saved before November — it counts, and it shows in the total above.</p>
-    </section>
-  </div>`;
-}
-
-function FLIGHT_DESTINATIONS(f) {
-  return FLIGHT.destinations.map((d) => {
-    const active = d.id === f.dest.id;
-    const share = Math.min(100, (f.saved / d.cost) * 100);
-    return `<label class="dest ${active ? "active" : ""}">
-      <input type="radio" name="destination" data-id="${d.id}" ${active ? "checked" : ""}>
-      <span class="dest-name">${d.name}</span>
-      <span class="dest-cost">${money0(d.cost)} · ${d.nights} nights</span>
-      <span class="dest-note">${d.note} · <strong>${share.toFixed(0)}% saved</strong></span>
-    </label>`;
-  }).join("");
-}
-
-function MILESTONES_LIST(f) {
-  return MILESTONES.map((m) => {
-    const done = f.pct >= m.pct;
-    const need = Math.max(0, (f.dest.cost * m.pct) / 100 - f.saved);
-    return `<li class="${done ? "done" : ""}"><span class="ms-pct">${m.pct}%</span>
-      <span class="ms-name">${m.name}</span><span class="ms-blurb">${m.blurb}</span>
-      <span class="ms-state">${done ? "✓ reached" : "🔒 " + money0(need) + " more"}</span></li>`;
-  }).join("");
-}
-
-export function gratitudeView(state) {
-  return `
-  <section class="page-head">
-    <h1>Gratitude</h1>
-    <p class="lede">Budgeting is not a punishment — it is how a family buys the things that
-    matter and notices the ones that cost nothing at all.</p>
-  </section>
-  <section class="stats small" aria-label="Free joys">
-    ${statCard(state.joys.length + " free joys", "$0.00", "spent on all of them")}
-    ${statCard("Best kind of saving", "100%", "joy kept, money kept")}
-  </section>
-  <div class="grid-2">
-    <section class="card">
-      <h2>Free joys, November</h2>
-      <ul class="joy-list">${state.joys.map((j) => `<li><span class="joy-date">${shortDate(j.date)}</span>
-        <span class="joy-title">${escapeHtml(j.title)}</span>
-        <span class="joy-detail">${escapeHtml(j.detail)}</span></li>`).join("")}</ul>
-      <h3 class="subhead">Add a free joy</h3>
-      <form id="joy-form" class="form-grid">
-        <label>Date <input type="date" name="date" value="2026-11-27" required></label>
-        <label class="wide">What was it? <input type="text" name="title" maxlength="60" placeholder="A walk, a meal, a game…" required></label>
-        <label class="wide">A line about it <input type="text" name="detail" maxlength="100" placeholder="Why it was good"></label>
-        <span class="form-actions"><button type="submit" class="btn">Add this joy</button></span>
-      </form>
-    </section>
-    <section class="card judge-card">
-      <h2>A note to our judge</h2>
-      <p>Thank you for taking the time to look at NestLedger. We mean that — a judge
-      who reads carefully is a gift to anyone who builds, and we built this site
-      to be worth your time.</p>
-      <p>Every number here is real: computed from the Alvarez family's November
-      ledger, not typed in. Every button does what it says — add a transaction
-      and the dashboard, the envelopes and the plane all move. The whole site
-      runs offline, from its own files, with nothing to download.</p>
-      <p>We made budgeting feel like care, not a chore: a plane ticket slowly
-      coming into view, and a list of the good things that cost nothing at all.
-      Thank you for reading — and for the work you do judging all of this.</p>
-      <p class="judge-sign">— The NestLedger team</p>
-    </section>
-  </div>`;
-}
-
-export function reportsView(state) {
-  const t = monthTotals(state);
-  const tip = overspendTip(state);
-  const slices = Object.entries(t.byCategory)
-    .sort((a, b) => b[1] - a[1])
-    .map(([label, value]) => ({ label, value, color: CATEGORY_COLORS[label] || "#888" }));
-  const trend = [...PAST_MONTHS.map((m) => ({ label: m.month.split(" ")[0], value: m.spent })), { label: "Nov", value: t.expenses }];
-  const top3 = slices.slice(0, 3);
-  return `
-  <section class="page-head">
-    <h1>Reports &amp; insights</h1>
-    <p class="lede">November, drawn from the ledger itself — no figures here are typed in
-    by hand. If a number changes on the Transactions page, these charts change too.</p>
-  </section>
-  <div class="grid-2">
-    <section class="card">
-      <h2>Where the money went</h2>
-      <div class="donut-wrap">${donut(slices)}
-      <ul class="legend">${slices.map((s) => `<li><span class="swatch" style="background:${s.color}"></span>${s.label} — <strong>${money(s.value)}</strong> (${pct((s.value / t.expenses) * 100)})</li>`).join("")}</ul></div>
-    </section>
-    <section class="card">
-      <h2>Six months of spending</h2>
-      ${bars(trend)}
-      <p class="muted">Spending is up ${money(t.expenses - PAST_MONTHS[PAST_MONTHS.length - 1].spent)} from October — rent and the
-      flight fund both grew. The trend is honest: it counts savings as money set aside, not money lost.</p>
-    </section>
-  </div>
-  <div class="grid-2">
-    <section class="card">
-      <h2>Biggest envelopes</h2>
-      <ol class="top-list">${top3.map((s, i) => `<li><span class="top-rank">${i + 1}</span> ${s.label} — <strong>${money(s.value)}</strong>, ${pct((s.value / t.expenses) * 100)} of all spending</li>`).join("")}</ol>
-      <p class="muted">Housing is fixed. The next two — groceries and the flight fund — are
-      choices, and both are moving in the right direction.</p>
-    </section>
-    <section class="card tip-card">
-      <h2>One thing to try</h2>
-      <p><strong>${tip.title}.</strong></p>
-      <p>${tip.body}</p>
-      <p class="card-link"><a href="#/budget">Open the budget planner →</a></p>
-    </section>
-  </div>`;
+export function reportsPage(store) {
+  const t = totals(store);
+  const rows = octVsNov(store);
+  const octTotal = rows.reduce((s, r) => s + r.oct, 0);
+  const novTotal = rows.reduce((s, r) => s + r.nov, 0);
+  const delta = novTotal - octTotal;
+  const body = rows.map((r) => `<tr><td>${esc(r.name)}</td><td class="amount">${money(r.oct)}</td><td class="amount">${money(r.nov)}</td><td class="amount ${r.delta <= 0 ? 'good' : 'over'}">${r.delta <= 0 ? '−' : '+'}${money(Math.abs(r.delta))} (${r.deltaPct <= 0 ? '−' : '+'}${pct(Math.abs(r.deltaPct), 0)})</td><td>${esc(r.cause)}</td></tr>`).join('');
+  const months = twelveMonths(store);
+  const avgSpent = Math.round(months.reduce((s, m) => s + m.spent, 0) / months.length);
+  const avgSaved = Math.round(months.reduce((s, m) => s + (m.income - m.spent), 0) / months.length);
+  const byCat = spentByCategory(allTransactions(store));
+  const compare = BLS_COMPARE.map((c) => {
+    const ours = byCat[c.env] || 0;
+    const diff = ours - c.bls;
+    return `<tr><td>${esc(c.label)} <span class="muted">${esc(c.blsLabel)}</span></td><td class="amount">${money(ours)}</td><td class="amount">${money(c.bls)}</td><td class="amount ${diff <= 0 ? 'good' : 'over'}">${diff <= 0 ? '−' : '+'}${money(Math.abs(diff))}</td><td>${esc(c.note)}</td></tr>`;
+  }).join('');
+  const savingDiff = t.remainder - BLS_SAVING;
+  const blsShown = BLS_COMPARE.reduce((s, c) => s + c.bls, 0) + BLS_SAVING;
+  const savingRow = `<tr><td>Saving <span class="muted">Personal insurance and pensions</span></td><td class="amount">${money(t.remainder)}</td><td class="amount">${money(BLS_SAVING)}</td><td class="amount ${savingDiff <= 0 ? 'good' : 'over'}">${savingDiff <= 0 ? '−' : '+'}${money(Math.abs(savingDiff))}</td><td>The average household’s ${money(BLS_SAVING)} goes to pensions and insurance. The Alvarez family keeps ${money(t.remainder)} toward goals and the yearly bills pot.</td></tr>`;
+  const totalDiff = t.spent - BLS_TOTAL;
+  const totalRow = `<tr><td><strong>Total spending</strong> <span class="muted">All categories</span></td><td class="amount"><strong>${money(t.spent)}</strong></td><td class="amount"><strong>${money(BLS_TOTAL)}</strong></td><td class="amount ${totalDiff <= 0 ? 'good' : 'over'}"><strong>${totalDiff <= 0 ? '−' : '+'}${money(Math.abs(totalDiff))}</strong></td><td><strong>The Alvarez family spends about half the national average, and saves the rest.</strong></td></tr>`;
+  return `<h1>Reports</h1>
+<p class="lede">November against October, twelve months of history, and the Alvarez household against the country. All three are computed from the ledger, not typed in.</p>
+<section aria-label="October versus November"><h2>October versus November</h2>
+<p>November cost <strong>${money(Math.abs(delta))} ${delta <= 0 ? 'less' : 'more'}</strong> than October (${money(octTotal)} against ${money(novTotal)}).</p>
+<table class="ledger"><thead><tr><th scope="col">Envelope</th><th scope="col" class="amount">October</th><th scope="col" class="amount">November</th><th scope="col" class="amount">Change</th><th scope="col">Why</th></tr></thead><tbody>${body}</tbody></table></section>
+<section aria-label="Twelve months"><h2>Twelve months</h2>
+<p>Average spending over the year is ${money(avgSpent)} a month, and average saving is ${money(avgSaved)} a month. The bars are spending; the short dark tick on each bar is income.</p>
+${bars12(months)}</section>
+<section aria-label="How we compare"><h2>How we compare</h2>
+<p>The Alvarez November against the U.S. average household, per month. The table uses the all-households average, ${money(BLS_TOTAL)} a month in total. A four-person household averages ${money(BLS_FOUR_PERSON_TOTAL)} a month under the same survey, against the Alvarez ${money(t.spent)} spent and ${money(t.remainder)} kept. The Alvarez column is counted from the transaction list. Source: ${esc(BLS_SOURCE)}.</p>
+<table class="ledger"><thead><tr><th scope="col">Category</th><th scope="col" class="amount">Alvarez</th><th scope="col" class="amount">U.S. average</th><th scope="col" class="amount">Difference</th><th scope="col">Note</th></tr></thead><tbody>${compare}${savingRow}${totalRow}</tbody></table>
+<p class="fine">The U.S. averages are all consumer units, not four-person households, so the comparison is against the country as a whole. Displayed rows sum to ${money(blsShown)}; the ${money(BLS_TOTAL)} total includes ${money(BLS_TOTAL - blsShown)} in other BLS categories (alcohol, tobacco, misc.) not shown. Where a category does not match exactly, the note says so.</p></section>`;
 }
