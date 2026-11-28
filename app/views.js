@@ -1,7 +1,7 @@
 // Page renderers: Dashboard (the month cockpit), Transactions, Budget.
 // Every figure comes from ledger.js, never typed into the markup.
 
-import { BLS_COMPARE, BLS_FOUR_PERSON_TOTAL, BLS_SAVING, BLS_SOURCE, BLS_TOTAL, ENVELOPES, FLIGHT, GOALS, INCOME, JOYS, MONTH_LABEL, TRANSACTIONS } from './data.js';
+import { BLS_COMPARE, BLS_FOUR_PERSON_TOTAL, BLS_SAVING, BLS_SOURCE, BLS_TOTAL, BPS_FOOD_HOME_PC, BPS_FOOD_PC, BPS_HOUSING_PC, BPS_OTHER_PC, BPS_PREPARED_PC, BPS_RATE, BPS_RATE_LABEL, BPS_SOURCE, BPS_TOTAL_PC, ENVELOPES, FLIGHT, GOALS, INCOME, JOYS, MONTH_LABEL, TRANSACTIONS } from './data.js';
 import { bars12, flightPath } from './charts.js';
 import {
   allocation,
@@ -23,13 +23,13 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 const NAV = [
   ['#/', 'Dashboard'],
+  ['#/year', 'Year in Review'],
+  ['#/diary', 'Day by Day'],
   ['#/transactions', 'Transactions'],
   ['#/budget', 'Budget'],
   ['#/bills', 'Bills'],
   ['#/flight', 'Flight'],
   ['#/reports', 'Reports'],
-  ['#/year', 'Year in Review'],
-  ['#/diary', 'Day by Day'],
   ['#/calculators', 'Calculators'],
   ['#/planner', 'Planner'],
   ['#/guide', 'Guide'],
@@ -78,10 +78,18 @@ export function dashboard(store) {
   const txns = 50 + (store.added || []).length;
   const goals = GOALS.map((g) => goalCard(g, store)).join('');
   const joys = JOYS.map((j) => `<li><strong>Nov ${j.day}.</strong> ${esc(j.title)} <span>${esc(j.note)}</span></li>`).join('');
+  const months = twelveMonths(store);
+  const yearIn = months.reduce((s, m) => s + m.income, 0);
+  const yearOut = months.reduce((s, m) => s + m.spent, 0);
+  const yearKept = yearIn - yearOut;
+  const flight = flightStatus(store);
+  const cheapest = months.reduce((a, b) => (b.spent < a.spent ? b : a));
+  const dearest = months.reduce((a, b) => (b.spent > a.spent ? b : a));
+  const yearCells = months.map((m) => `<li><span>${esc(m.month)}</span><strong>${money(m.spent)}</strong></li>`).join('');
   return `<section class="hero">
 <p class="kicker">The Alvarez household · Four people · ${MONTH_LABEL}</p>
 <h1>The Alvarez November</h1>
-<p class="lede">One household, one month, one ledger. Every dollar below comes from the same 50 records, so a change in one place moves every page.</p>
+<p class="lede">Twelve months, one household. December 2025 to November 2026: ${money(yearIn)} came in, ${money(yearOut)} went out, ${money(yearKept)} stayed. November is the last chapter: ${money(t.income)} in, ${money(t.spent)} out, ${money(t.remainder)} kept. The Bali flight lands in ${flight.finish.label}.</p>
 <div class="hero-numbers">
 <div><span class="num-label">Income</span><span class="num">${money(t.income)}</span></div>
 <div><span class="num-label">Spent</span><span class="num">${money(t.spent)}</span></div>
@@ -91,6 +99,7 @@ export function dashboard(store) {
 <p class="verdict">${verdict(store)}</p>
 <p class="site-strip">${txns} transactions · 9 envelopes · 6 bills · 5 calculators · 12 months of history · 4 goals · 30-day diary</p>
 </section>
+<section class="year-strip" aria-label="The year at a glance"><h2>The year at a glance</h2><ul>${yearCells}</ul><p>Spent per month, December 2025 to November 2026. Cheapest month: ${esc(cheapest.month)}, ${money(cheapest.spent)} spent. Dearest: ${esc(dearest.month)}, ${money(dearest.spent)}.</p></section>
 <section class="goals" aria-label="Goals"><h2>What November is saving for</h2><div class="goal-grid">${goals}</div>
 <p class="alloc">November’s ${money(alloc.remainder)} remainder is spoken for: ${money(alloc.goalsMonthly)} a month to these four goals, and ${money(alloc.yearlyPot)} a month to the yearly bills pot for insurance, the car and the holidays.</p></section>
 ${weekStrip(store)}
@@ -218,6 +227,34 @@ export function reportsPage(store) {
   const savingRow = `<tr><td>Saving <span class="muted">Personal insurance and pensions</span></td><td class="amount">${money(t.remainder)}</td><td class="amount">${money(BLS_SAVING)}</td><td class="amount ${savingDiff <= 0 ? 'good' : 'over'}">${savingDiff <= 0 ? '−' : '+'}${money(Math.abs(savingDiff))}</td><td>The average household’s ${money(BLS_SAVING)} goes to pensions and insurance. The Alvarez family keeps ${money(t.remainder)} toward goals and the yearly bills pot.</td></tr>`;
   const totalDiff = t.spent - BLS_TOTAL;
   const totalRow = `<tr><td><strong>Total spending</strong> <span class="muted">All categories</span></td><td class="amount"><strong>${money(t.spent)}</strong></td><td class="amount"><strong>${money(BLS_TOTAL)}</strong></td><td class="amount ${totalDiff <= 0 ? 'good' : 'over'}"><strong>${totalDiff <= 0 ? '−' : '+'}${money(Math.abs(totalDiff))}</strong></td><td><strong>The Alvarez family spends about half the national average, and saves the rest.</strong></td></tr>`;
+  // Two households, one month: the Alvarez November against the average
+  // Indonesian household (BPS, Susenas September 2024, per person) and the
+  // U.S. average (BLS). Alvarez and BLS rows are counted from the ledger
+  // and the BLS table above; BPS rows come from the BPS constants.
+  const blsFoodHome = (BLS_COMPARE.find((c) => c.env === 'groceries') || {}).bls || 0;
+  const blsDining = (BLS_COMPARE.find((c) => c.env === 'dining') || {}).bls || 0;
+  const blsHousing = (BLS_COMPARE.find((c) => c.env === 'housing') || {}).bls || 0;
+  const blsFood = blsFoodHome + blsDining;
+  const blsOther = BLS_TOTAL - blsFood - blsHousing;
+  const idr = (n) => `Rp${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
+  const share = (part, whole) => `${(part / whole * 100).toFixed(1).replace('.', ',')}%`;
+  const alvFoodHome = byCat.groceries || 0;
+  const alvDining = byCat.dining || 0;
+  const alvFood = alvFoodHome + alvDining;
+  const alvHousing = byCat.housing || 0;
+  const alvOther = t.spent - alvFood - alvHousing;
+  const bpsUsd = Math.round(BPS_TOTAL_PC / BPS_RATE);
+  const bpsFourRp = BPS_TOTAL_PC * 4;
+  const bpsFourUsd = Math.round(bpsFourRp / BPS_RATE);
+  const bpsRows = [
+    ['Food at home', `${money(alvFoodHome)} · ${share(alvFoodHome, t.spent)}`, `${idr(BPS_FOOD_HOME_PC)}/kapita · ${share(BPS_FOOD_HOME_PC, BPS_TOTAL_PC)}`, `${money(blsFoodHome)} · ${share(blsFoodHome, BLS_TOTAL)}`],
+    ['Dining out / prepared food', `${money(alvDining)} · ${share(alvDining, t.spent)}`, `${idr(BPS_PREPARED_PC)}/kapita · ${share(BPS_PREPARED_PC, BPS_TOTAL_PC)}`, `${money(blsDining)} · ${share(blsDining, BLS_TOTAL)}`],
+    ['Food, all', `${money(alvFood)} · ${share(alvFood, t.spent)}`, `${idr(BPS_FOOD_PC)}/kapita · ${share(BPS_FOOD_PC, BPS_TOTAL_PC)}`, `${money(blsFood)} · ${share(blsFood, BLS_TOTAL)}`],
+    ['Housing', `${money(alvHousing)} · ${share(alvHousing, t.spent)}`, `${idr(BPS_HOUSING_PC)}/kapita · ${share(BPS_HOUSING_PC, BPS_TOTAL_PC)}`, `${money(blsHousing)} · ${share(blsHousing, BLS_TOTAL)}`],
+    ['Everything else', `${money(alvOther)} · ${share(alvOther, t.spent)}`, `${idr(BPS_OTHER_PC)}/kapita · ${share(BPS_OTHER_PC, BPS_TOTAL_PC)}`, `${money(blsOther)} · ${share(blsOther, BLS_TOTAL)}`],
+    ['Total', `<strong>${money(t.spent)}</strong>`, `<strong>${idr(BPS_TOTAL_PC)}/kapita (≈$${bpsUsd})</strong>`, `<strong>${money(BLS_TOTAL)}</strong>`],
+  ];
+  const bpsBody = bpsRows.map((r) => `<tr><td>${r[0]}</td><td class="amount">${r[1]}</td><td class="amount">${r[2]}</td><td class="amount">${r[3]}</td></tr>`).join('');
   return `<h1>Reports</h1>
 <p class="lede">November against October, twelve months of history, and the Alvarez household against the country. All three are computed from the ledger, not typed in.</p>
 <section aria-label="October versus November"><h2>October versus November</h2>
@@ -229,5 +266,12 @@ ${bars12(months)}</section>
 <section aria-label="How we compare"><h2>How we compare</h2>
 <p>The Alvarez November against the U.S. average household, per month. The table uses the all-households average, ${money(BLS_TOTAL)} a month in total. A four-person household averages ${money(BLS_FOUR_PERSON_TOTAL)} a month under the same survey, against the Alvarez ${money(t.spent)} spent and ${money(t.remainder)} kept. The Alvarez column is counted from the transaction list. Source: ${esc(BLS_SOURCE)}.</p>
 <table class="ledger"><thead><tr><th scope="col">Category</th><th scope="col" class="amount">Alvarez</th><th scope="col" class="amount">U.S. average</th><th scope="col" class="amount">Difference</th><th scope="col">Note</th></tr></thead><tbody>${compare}${savingRow}${totalRow}</tbody></table>
-<p class="fine">The U.S. averages are all consumer units, not four-person households, so the comparison is against the country as a whole. Displayed rows sum to ${money(blsShown)}; the ${money(BLS_TOTAL)} total includes ${money(BLS_TOTAL - blsShown)} in other BLS categories (alcohol, tobacco, misc.) not shown. Where a category does not match exactly, the note says so.</p></section>`;
+<p class="fine">The U.S. averages are all consumer units, not four-person households, so the comparison is against the country as a whole. Displayed rows sum to ${money(blsShown)}; the ${money(BLS_TOTAL)} total includes ${money(BLS_TOTAL - blsShown)} in other BLS categories (alcohol, tobacco, misc.) not shown. Where a category does not match exactly, the note says so.</p></section>
+<section aria-label="Two households, one month"><h2>Two households, one month</h2>
+<p>The Alvarez November against the average Indonesian household and the U.S. average, per month. The table compares shares of spending, not matched line items. Sources: ${esc(BPS_SOURCE)}; ${esc(BLS_SOURCE)}.</p>
+<table class="ledger"><thead><tr><th scope="col">Group</th><th scope="col" class="amount">Alvarez, Nov 2026</th><th scope="col" class="amount">Indonesia, BPS Sep 2024</th><th scope="col" class="amount">U.S., BLS 2023</th></tr></thead><tbody>${bpsBody}</tbody></table>
+<p>Half of what an average Indonesian spends goes to food (${share(BPS_FOOD_PC, BPS_TOTAL_PC)}). The Alvarez family spends ${share(alvFood, t.spent)} on food, and the average American household ${share(blsFood, BLS_TOTAL)}.</p>
+<p>Prepared food is the single biggest food group in Indonesia (${share(BPS_PREPARED_PC, BPS_TOTAL_PC)} of all spending). The Alvarez family spends ${share(alvDining, t.spent)} eating out, and the U.S. average is ${share(blsDining, BLS_TOTAL)}.</p>
+<p>An average Indonesian household of four spends about ${idr(bpsFourRp)} a month (about $${bpsFourUsd}). The Alvarez family spends ${money(t.spent)}. The average American four-person household spends ${money(BLS_FOUR_PERSON_TOTAL)}.</p>
+<p class="fine">BPS and BLS group spending differently, so this table compares broad shares, not matched line items. BPS figures are per person per month, September 2024 (Susenas); the four-person figures multiply the per-person average by four. U.S. figures are BLS Consumer Expenditure Survey 2023, all consumer units. Dollar equivalents use ${esc(BPS_RATE_LABEL)}. The Alvarez column is November 2026, counted from this site's own ledger.</p></section>`;
 }

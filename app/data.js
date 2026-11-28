@@ -188,3 +188,20 @@ export const BLS_COMPARE = [
   { label: 'Fun', blsLabel: 'Entertainment', env: 'fun', bls: 303, note: 'Movie nights at home and one mini golf game, against a national average three times higher.' },
   { label: 'Household', blsLabel: 'Housekeeping supplies', env: 'household', bls: 68, note: 'Cleaning and paper goods, a little above the national average for supplies.' },
 ];
+
+// How Indonesia compares: Badan Pusat Statistik, Susenas September 2024.
+// Source: BPS, "Pengeluaran untuk Konsumsi Penduduk Indonesia September
+// 2024", Publication No. 04200.25001, Volume 29 No. 01, 2025, Table 3.1
+// (monthly rupiah per capita, national urban+rural) and Table 3.2
+// (percentages). The food-at-home line is food total minus prepared food,
+// computed here, not typed. The dollar equivalents use Rp18.390 per dollar,
+// the Bank Indonesia middle rate on 27 November 2026.
+export const BPS_SOURCE = 'Badan Pusat Statistik, Pengeluaran untuk Konsumsi Penduduk Indonesia September 2024 (Susenas), Publication No. 04200.25001, Table 3.1 and Table 3.2';
+export const BPS_RATE = 18390;
+export const BPS_RATE_LABEL = 'Rp18.390 per dollar (Bank Indonesia middle rate, 27 November 2026)';
+export const BPS_TOTAL_PC = 1544435;
+export const BPS_FOOD_PC = 764907;
+export const BPS_HOUSING_PC = 397381;
+export const BPS_PREPARED_PC = 246836;
+export const BPS_FOOD_HOME_PC = BPS_FOOD_PC - BPS_PREPARED_PC;
+export const BPS_OTHER_PC = BPS_TOTAL_PC - BPS_FOOD_PC - BPS_HOUSING_PC;

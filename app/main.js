@@ -18,13 +18,13 @@ const TODAY = 29;
 
 const ROUTES = [
   { path: '/', title: 'The Alvarez November', render: () => dashboard(store) },
+  { path: '/year', title: 'The Year in Review', render: () => yearReviewPage(store) },
+  { path: '/diary', title: 'November, day by day', render: () => diaryPage(store) },
   { path: '/transactions', title: 'Transactions', render: (q) => transactions(store, q) },
   { path: '/budget', title: 'Budget', render: () => budgetPage(store) },
   { path: '/bills', title: 'Bills', render: () => billsPage(store) },
   { path: '/flight', title: 'Savings Flight', render: () => flightPage(store) },
   { path: '/reports', title: 'Reports', render: () => reportsPage(store) },
-  { path: '/year', title: 'The Year in Review', render: () => yearReviewPage(store) },
-  { path: '/diary', title: 'November, day by day', render: () => diaryPage(store) },
   { path: '/calculators', title: 'Calculators', render: () => calculatorsPage(store) },
   { path: '/planner', title: 'What-If Planner', render: () => plannerPage(store) },
   { path: '/guide', title: 'Guide', render: () => guidePage(store) },
